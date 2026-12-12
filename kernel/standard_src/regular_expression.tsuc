@@ -1,0 +1,44 @@
+# regular_expression：正则表达式模块 #;
+@#regular_expression 正则表达式模块#;
+
+@ search # 在文本中搜索模式，返回匹配信息字典或 none #;
+*** search = [*pattern, *text, [*flags, [string, integer], ""]] => {
+    return _system_call("regular_expression", "search", [pattern, flags, text]);
+};
+
+@ match_pattern # 从文本开头匹配模式，返回匹配信息字典或 none #;
+*** match_pattern = [*pattern, *text, [*flags, [string, integer], ""]] => {
+    return _system_call("regular_expression", "match", [pattern, flags, text]);
+};
+
+@ full_match # 要求整个文本匹配模式 #;
+*** full_match = [*pattern, *text, [*flags, [string, integer], ""]] => {
+    return _system_call("regular_expression", "full_match", [pattern, flags, text]);
+};
+
+@ find_all # 返回全部匹配结果列表 #;
+*** find_all = [*pattern, *text, [*flags, [string, integer], ""]] => {
+    return _system_call("regular_expression", "find_all", [pattern, flags, text]);
+};
+
+@ sub # 替换匹配文本，count 为 0 表示全部替换 #;
+*** sub = [*pattern, *replacement, *text, [*flags, [string, integer], ""], [*count, integer, 0]] => {
+    return _system_call("regular_expression", "sub", [pattern, flags, replacement, text, count]);
+};
+
+@ split # 按模式切分文本 #;
+*** split = [*pattern, *text, [*flags, [string, integer], ""], [*limit, integer, 0]] => {
+    return _system_call("regular_expression", "split", [pattern, flags, text, limit]);
+};
+
+@ is_match # 判断文本是否存在匹配 #;
+*** is_match = [*pattern, *text, [*flags, [string, integer], ""]] => {
+    return _system_call("regular_expression", "is_match", [pattern, flags, text]);
+};
+
+@ escape # 转义正则元字符 #;
+*** escape = [*text] => {
+    return _system_call("regular_expression", "escape", [text]);
+};
+
+*** public = ["search", "match_pattern", "full_match", "find_all", "sub", "split", "is_match", "escape"];

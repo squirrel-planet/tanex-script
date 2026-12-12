@@ -1,0 +1,35 @@
+# standard/cli 回归用例 #;
+# 覆盖子命令解析、选项取值与默认值回退，以及未知子命令的错误分支 #;
+
+import "standard";
+import "standard/cli" = *cli;
+
+* app = cli.make_app("demo", "示例工具");
+app.command("build", "构建项目");
+app.option("build", "-o", "--output", "输出目录", "dist");
+app.flag("build", "-v", "--verbose", "输出详细日志");
+app.positional("build", "target", "构建目标", true);
+
+* r = app.parse(["build", "-v", "-o", "out", "main.tsuc"]);
+standard.output(r.command_name);
+standard.output("|");
+standard.output(r.option("output"));
+standard.output("|");
+r.flag("verbose") ? { standard.output("FLAG_OK|"); } : { standard.output("FLAG_FAIL|"); };
+standard.output(r.argument("target"));
+standard.output("|");
+
+* fallback = app.parse(["build", "t"]);
+standard.output(fallback.option("output"));
+standard.output("|");
+fallback.has("output") ? { standard.output("HAS_FAIL|"); } : { standard.output("HAS_OK|"); };
+
+* inline_option = app.parse(["build", "--output=inline", "t"]);
+standard.output(inline_option.option("output"));
+standard.output("|");
+
+app.parse(["nope"]) | *caught : { standard.output("UNKNOWN_CMD_OK|"); } : { standard.output("UNKNOWN_CMD_FAIL|"); };
+app.parse(["build"]) | *caught : { standard.output("MISSING_OK|"); } : { standard.output("MISSING_FAIL|"); };
+
+* help_text = app.command_help_text("build");
+help_text.data.size > 0 ? { standard.output("HELP_OK|"); } : { standard.output("HELP_FAIL|"); };

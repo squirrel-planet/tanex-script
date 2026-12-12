@@ -1,0 +1,736 @@
+# standard/container：链式容器模块 #;
+# 从引导库迁出的原 list 实现，现名 linked_list；head/tail 链表，追加 O(1)、索引 O(n) #;
+# 需要 O(1) 索引请使用引导库的连续存储 list #;
+
+@#standard/container 链表容器#;
+
+# 链表节点定位（递归 O(n)） #;
+*** _linked_list_get_node = [**node, *index] => {
+    *** r = index == 0 ? node : _linked_list_get_node(node.next, index - 1);
+    return r;
+};
+
+*** linked_list_node = type_type{};
+@ linked_list_node # linked_list 的节点类型，成员 value 和 next #;
+
+*** linked_list_node.value;
+*** linked_list_node.next;
+
+*** linked_list_node.initialize = [**self, *value, *next] => {
+    self.value = value;
+    **self.next = next;
+};
+
+*** linked_list_node.index = [*self, *index] => {
+    *** r = _linked_list_get_node(self, index);
+    return r;
+};
+
+*** linked_list = type_type{};
+@ linked_list # 单向链表，支持 append、index、index_set、delete_end 等操作 #;
+
+*** linked_list.initialize = [**self, [*input_list, [list, linked_list], none]] => {
+    **self.head = none;
+    **self.tail = none;
+    self.size = 0;
+    it = type_of(input_list);
+    it == none_type ? {
+    } : {
+        i = 0;
+        { return i < input_list.size; } $$ {
+            self.append(input_list[i]);
+            i += 1;
+        };
+    };
+};
+
+*** linked_list.append = [**self, *value] => {
+    node = linked_list_node{value, none};
+    self.head ? {
+        **self.tail.next = node;
+        **self.tail = node;
+    } : {
+        **self.head = node;
+        **self.tail = node;
+    };
+    self.size = self.size + 1;
+};
+
+*** linked_list.string = [*self] => {
+    return self;
+};
+
+*** linked_list.index = [*self, *index] => {
+    *** node = _linked_list_get_node(self.head, index);
+    return node.value;
+};
+
+*** linked_list.index_set = [**self, *index, *value] => {
+    *** node = _linked_list_get_node(self.head, index);
+    node.value = value;
+};
+
+*** linked_list.delete_end = [**self] => {
+    self.head ? {
+        self.size == 1 ? {
+            **self.head = none;
+            **self.tail = none;
+            self.size = 0;
+        } : {
+            node = self.head;
+            i = 0;
+            { return i < self.size - 2; } $$ {
+                node = node.next;
+                i += 1;
+            };
+            **node.next = none;
+            **self.tail = node;
+            self.size = self.size - 1;
+        };
+    } : {};
+};
+
+@ linked_list.addition # 拼接两个链表，返回新链表 #;
+*** linked_list.addition = [*self, *other] => {
+    result = linked_list{};
+    i = 0;
+    { return i < self.size; } $$ {
+        result.append(self[i]);
+        i += 1;
+    };
+    j = 0;
+    { return j < other.size; } $$ {
+        result.append(other[j]);
+        j += 1;
+    };
+    return result;
+};
+
+*** linked_list.multiply = [*self, *other] => {
+    result = linked_list{};
+    k = 0;
+    { return k < other; } $$ {
+        j = 0;
+        { return j < self.size; } $$ {
+            result.append(self[j]);
+            j += 1;
+        };
+        k += 1;
+    };
+    return result;
+};
+
+# stack：基于连续 list 的栈，push/pop 均在尾部 O(1) #;
+
+*** stack = type_type{};
+@ stack # 栈（后进先出），内部以 list 存储 #;
+
+*** stack.initialize = [**self] => {
+    self.data = list{};
+};
+
+*** stack.push = [**self, *value] => {
+    self.data.append(value);
+};
+
+*** stack.pop = [**self] => {
+    self.data.size == 0 ? { return none; } : {};
+    * n = self.data.size - 1;
+    * v = self.data[n];
+    self.data.delete_end();
+    return v;
+};
+
+*** stack.top = [*self] => {
+    self.data.size == 0 ? { return none; } : {};
+    * n = self.data.size - 1;
+    return self.data[n];
+};
+
+*** stack.size = [*self] => {
+    return self.data.size;
+};
+
+*** stack.empty = [*self] => {
+    return self.data.size == 0;
+};
+
+*** stack.clear = [**self] => {
+    self.data.clear();
+};
+
+# queue：基于连续 list 的队列，head 为逻辑队头，定期压缩避免空间泄漏 #;
+
+*** queue = type_type{};
+@ queue # 队列（先进先出），内部以 list 加队头下标存储 #;
+
+*** queue.initialize = [**self] => {
+    self.data = list{};
+    self.head = 0;
+};
+
+*** queue.enqueue = [**self, *value] => {
+    self.data.append(value);
+};
+
+*** queue.dequeue = [**self] => {
+    self.head >= self.data.size ? { return none; } : {};
+    * v = self.data[self.head];
+    self.head = self.head + 1;
+    self.head > 64 && self.head * 2 > self.data.size ? {
+        * fresh = list{};
+        i = self.head;
+        { return i < self.data.size; } $$ {
+            fresh.append(self.data[i]);
+            i += 1;
+        };
+        self.data = fresh;
+        self.head = 0;
+    } : {};
+    return v;
+};
+
+*** queue.front = [*self] => {
+    self.head >= self.data.size ? { return none; } : {};
+    return self.data[self.head];
+};
+
+*** queue.size = [*self] => {
+    return self.data.size - self.head;
+};
+
+*** queue.empty = [*self] => {
+    return self.head >= self.data.size;
+};
+
+*** queue.clear = [**self] => {
+    self.data.clear();
+    self.head = 0;
+};
+
+# binary_heap：基于连续 list 的最小二叉堆 #;
+
+*** binary_heap = type_type{};
+@ binary_heap # 最小二叉堆，堆顶为最小元素 #;
+
+*** binary_heap.initialize = [**self] => {
+    self.data = list{};
+};
+
+*** binary_heap._swap = [**self, *idx_a, *idx_b] => {
+    * a = self.data[idx_a];
+    * b = self.data[idx_b];
+    self.data[idx_a] = b;
+    self.data[idx_b] = a;
+};
+
+*** binary_heap._sift_up = [**self, *idx] => {
+    i = idx;
+    { return i > 0; } $$ {
+        * parent = (i - 1) \ 2;
+        self.data[i] < self.data[parent] ? {
+            self._swap(i, parent);
+        } : {
+            break;
+        };
+        i = parent;
+    };
+};
+
+*** binary_heap._sift_down = [**self, *idx] => {
+    i = idx;
+    { return true; } $$ {
+        * left = i * 2 + 1;
+        * right = i * 2 + 2;
+        * smallest = i;
+        left < self.data.size && self.data[left] < self.data[smallest] ? { smallest = left; } : {};
+        right < self.data.size && self.data[right] < self.data[smallest] ? { smallest = right; } : {};
+        smallest == i ? { break; } : {};
+        self._swap(i, smallest);
+        i = smallest;
+    };
+};
+
+*** binary_heap.push = [**self, *value] => {
+    self.data.append(value);
+    * n = self.data.size - 1;
+    self._sift_up(n);
+};
+
+*** binary_heap.peek = [*self] => {
+    self.data.size == 0 ? { return none; } : {};
+    return self.data[0];
+};
+
+*** binary_heap.pop = [**self] => {
+    self.data.size == 0 ? { return none; } : {};
+    * top = self.data[0];
+    * last_idx = self.data.size - 1;
+    * last = self.data[last_idx];
+    self.data.delete_end();
+    self.data.size > 0 ? {
+        self.data[0] = last;
+        self._sift_down(0);
+    } : {};
+    return top;
+};
+
+*** binary_heap.size = [*self] => {
+    return self.data.size;
+};
+
+*** binary_heap.empty = [*self] => {
+    return self.data.size == 0;
+};
+
+# priority_queue：基于二叉堆的优先队列，元素为 [priority, value] #;
+
+*** priority_queue = type_type{};
+@ priority_queue # 优先队列，优先级数值越小越先出队 #;
+
+*** priority_queue.initialize = [**self] => {
+    self.data = list{};
+};
+
+*** priority_queue._less = [*self, *idx_a, *idx_b] => {
+    * prio_a = self.data[idx_a][0];
+    * prio_b = self.data[idx_b][0];
+    return prio_a < prio_b;
+};
+
+*** priority_queue._swap = [**self, *idx_a, *idx_b] => {
+    * a = self.data[idx_a];
+    * b = self.data[idx_b];
+    self.data[idx_a] = b;
+    self.data[idx_b] = a;
+};
+
+*** priority_queue._sift_up = [**self, *idx] => {
+    i = idx;
+    { return i > 0; } $$ {
+        * parent = (i - 1) \ 2;
+        self._less(i, parent) ? {
+            self._swap(i, parent);
+        } : {
+            break;
+        };
+        i = parent;
+    };
+};
+
+*** priority_queue._sift_down = [**self, *idx] => {
+    i = idx;
+    { return true; } $$ {
+        * left = i * 2 + 1;
+        * right = i * 2 + 2;
+        * smallest = i;
+        left < self.data.size && self._less(left, smallest) ? { smallest = left; } : {};
+        right < self.data.size && self._less(right, smallest) ? { smallest = right; } : {};
+        smallest == i ? { break; } : {};
+        self._swap(i, smallest);
+        i = smallest;
+    };
+};
+
+*** priority_queue.enqueue = [**self, *value, *priority] => {
+    * pair = list{};
+    pair.append(priority);
+    pair.append(value);
+    self.data.append(pair);
+    * n = self.data.size - 1;
+    self._sift_up(n);
+};
+
+*** priority_queue.dequeue = [**self] => {
+    self.data.size == 0 ? { return none; } : {};
+    * top = self.data[0][1];
+    * last_idx = self.data.size - 1;
+    * last = self.data[last_idx];
+    self.data.delete_end();
+    self.data.size > 0 ? {
+        self.data[0] = last;
+        self._sift_down(0);
+    } : {};
+    return top;
+};
+
+*** priority_queue.size = [*self] => {
+    return self.data.size;
+};
+
+*** priority_queue.empty = [*self] => {
+    return self.data.size == 0;
+};
+
+# double_ended_queue：双端队列，head 为逻辑队头 #;
+
+*** double_ended_queue = type_type{};
+@ double_ended_queue # 双端队列，两端均可进出 #;
+
+*** double_ended_queue.initialize = [**self] => {
+    self.data = list{};
+    self.head = 0;
+};
+
+*** double_ended_queue.push_back = [**self, *value] => {
+    self.data.append(value);
+};
+
+*** double_ended_queue.push_front = [**self, *value] => {
+    * fresh = list{};
+    fresh.append(value);
+    i = self.head;
+    { return i < self.data.size; } $$ {
+        fresh.append(self.data[i]);
+        i += 1;
+    };
+    self.data = fresh;
+    self.head = 0;
+};
+
+*** double_ended_queue.pop_back = [**self] => {
+    self.head >= self.data.size ? { return none; } : {};
+    * n = self.data.size - 1;
+    * v = self.data[n];
+    self.data.delete_end();
+    return v;
+};
+
+*** double_ended_queue.pop_front = [**self] => {
+    self.head >= self.data.size ? { return none; } : {};
+    * v = self.data[self.head];
+    self.head = self.head + 1;
+    self.head > 64 && self.head * 2 > self.data.size ? {
+        * fresh = list{};
+        i = self.head;
+        { return i < self.data.size; } $$ {
+            fresh.append(self.data[i]);
+            i += 1;
+        };
+        self.data = fresh;
+        self.head = 0;
+    } : {};
+    return v;
+};
+
+*** double_ended_queue.size = [*self] => {
+    return self.data.size - self.head;
+};
+
+*** double_ended_queue.empty = [*self] => {
+    return self.head >= self.data.size;
+};
+
+# hash_set：基于连续 list 的集合，去重存储 #;
+
+*** hash_set = type_type{};
+@ hash_set # 集合，元素唯一，基于线性查找去重 #;
+
+*** hash_set.initialize = [**self] => {
+    self.data = list{};
+};
+
+*** hash_set._find = [*self, *value] => {
+    result = -1;
+    i = 0;
+    { return i < self.data.size && result < 0; } $$ {
+        self.data[i] == value ? { result = i; } : {};
+        i += 1;
+    };
+    return result;
+};
+
+*** hash_set.add = [**self, *value] => {
+    self._find(value) < 0 ? { self.data.append(value); } : {};
+};
+
+*** hash_set.contains = [*self, *value] => {
+    return self._find(value) >= 0;
+};
+
+*** hash_set.remove = [**self, *value] => {
+    * idx = self._find(value);
+    idx < 0 ? { return 0; } : {};
+    * last_idx = self.data.size - 1;
+    * last = self.data[last_idx];
+    self.data[idx] = last;
+    self.data.delete_end();
+    return 1;
+};
+
+*** hash_set.size = [*self] => {
+    return self.data.size;
+};
+
+*** hash_set.empty = [*self] => {
+    return self.data.size == 0;
+};
+
+# binary_search_tree：二叉搜索树，节点为 bst_node #;
+
+*** bst_node = type_type{};
+@ bst_node # 二叉搜索树节点，成员 value、left、right #;
+
+*** bst_node.value;
+*** bst_node.left;
+*** bst_node.right;
+
+*** bst_node.initialize = [**self, *value] => {
+    self.value = value;
+    **self.left = none;
+    **self.right = none;
+};
+
+*** binary_search_tree = type_type{};
+@ binary_search_tree # 二叉搜索树，支持插入、查找、中序遍历 #;
+
+*** binary_search_tree.initialize = [**self] => {
+    **self.root = none;
+    self.node_count = 0;
+};
+
+*** binary_search_tree.insert = [**self, *value] => {
+    self.root == none ? {
+        **self.root = bst_node{value};
+        self.node_count = self.node_count + 1;
+    } : {
+        node = self.root;
+        { return true; } $$ {
+            value < node.value ? {
+                node.left == none ? {
+                    **node.left = bst_node{value};
+                    self.node_count = self.node_count + 1;
+                    break;
+                } : { node = node.left; };
+            } : {
+                value > node.value ? {
+                    node.right == none ? {
+                        **node.right = bst_node{value};
+                        self.node_count = self.node_count + 1;
+                        break;
+                    } : { node = node.right; };
+                } : { break; };
+            };
+        };
+    };
+};
+
+*** binary_search_tree.contains = [*self, *value] => {
+    result = 0;
+    node = self.root;
+    { return result == 0 && type_of(node) != none_type; } $$ {
+        value < node.value ? { node = node.left; } : {
+            value > node.value ? { node = node.right; } : { result = 1; };
+        };
+    };
+    return result;
+};
+
+*** _bst_inorder = [*node, **out] => {
+    type_of(node) == none_type ? {} : {
+        _bst_inorder(node.left, out);
+        out.append(node.value);
+        _bst_inorder(node.right, out);
+    };
+};
+
+*** binary_search_tree.to_list = [*self] => {
+    * out = list{};
+    _bst_inorder(self.root, out);
+    return out;
+};
+
+*** binary_search_tree.size = [*self] => {
+    return self.node_count;
+};
+
+# disjoint_set：并查集，路径压缩 + 按索引合并 #;
+
+*** disjoint_set = type_type{};
+@ disjoint_set # 并查集，支持 add、find、union、connected #;
+
+*** disjoint_set.initialize = [**self] => {
+    self.items = list{};
+    self.parent = list{};
+    self.comp_count = 0;
+};
+
+*** disjoint_set._index_of = [*self, *value] => {
+    result = -1;
+    i = 0;
+    { return i < self.items.size && result < 0; } $$ {
+        self.items[i] == value ? { result = i; } : {};
+        i += 1;
+    };
+    return result;
+};
+
+*** disjoint_set._root = [**self, *idx] => {
+    r = idx;
+    { return self.parent[r] != r; } $$ {
+        r = self.parent[r];
+    };
+    p = idx;
+    { return self.parent[p] != p; } $$ {
+        * next = self.parent[p];
+        self.parent[p] = r;
+        p = next;
+    };
+    return r;
+};
+
+*** disjoint_set.add = [**self, *value] => {
+    self._index_of(value) < 0 ? {
+        self.items.append(value);
+        self.parent.append(self.items.size - 1);
+        self.comp_count = self.comp_count + 1;
+    } : {};
+};
+
+*** disjoint_set.find = [**self, *value] => {
+    * idx = self._index_of(value);
+    idx < 0 ? { return none; } : {};
+    * root = self._root(idx);
+    return self.items[root];
+};
+
+*** disjoint_set.union = [**self, *a, *b] => {
+    * idx_a = self._index_of(a);
+    * idx_b = self._index_of(b);
+    idx_a < 0 || idx_b < 0 ? { return 0; } : {};
+    * root_a = self._root(idx_a);
+    * root_b = self._root(idx_b);
+    root_a == root_b ? { return 0; } : {};
+    self.parent[root_b] = root_a;
+    self.comp_count = self.comp_count - 1;
+    return 1;
+};
+
+*** disjoint_set.connected = [**self, *a, *b] => {
+    * idx_a = self._index_of(a);
+    * idx_b = self._index_of(b);
+    idx_a < 0 || idx_b < 0 ? { return 0; } : {};
+    return self._root(idx_a) == self._root(idx_b) ? 1 : 0;
+};
+
+*** disjoint_set.component_count = [*self] => {
+    return self.comp_count;
+};
+
+# 字符串编码：以 128 为基把字符码序列编码为唯一整数，供 trie / bloom_filter 使用 #;
+
+*** _container_encode = [*text] => {
+    code = 1;
+    i = 0;
+    { return i < text.data.size; } $$ {
+        code = code * 128 + text.data[i];
+        i += 1;
+    };
+    return code;
+};
+
+*** _container_contains_int = [*values, *target] => {
+    result = 0;
+    i = 0;
+    { return i < values.size && result == 0; } $$ {
+        values[i] == target ? { result = 1; } : {};
+        i += 1;
+    };
+    return result;
+};
+
+# trie：前缀树，以整数编码存储单词与全部前缀 #;
+
+*** trie = type_type{};
+@ trie # 前缀树，支持 insert、search、starts_with #;
+
+*** trie.initialize = [**self] => {
+    self.words = list{};
+    self.prefixes = list{};
+};
+
+*** trie.insert = [**self, *word] => {
+    * word_code = _container_encode(word);
+    _container_contains_int(self.words, word_code) == 0 ? { self.words.append(word_code); } : {};
+    n = word.data.size;
+    i = 1;
+    { return i <= n; } $$ {
+        * prefix = string{};
+        j = 0;
+        { return j < i; } $$ {
+            prefix.push_char(word.data[j]);
+            j += 1;
+        };
+        * prefix_code = _container_encode(prefix);
+        _container_contains_int(self.prefixes, prefix_code) == 0 ? {
+            self.prefixes.append(prefix_code);
+        } : {};
+        i += 1;
+    };
+};
+
+*** trie.search = [*self, *word] => {
+    return _container_contains_int(self.words, _container_encode(word));
+};
+
+*** trie.starts_with = [*self, *prefix] => {
+    return _container_contains_int(self.prefixes, _container_encode(prefix));
+};
+
+# bloom_filter：布隆过滤器，位数组 + 三哈希，可能存在假阳性但无假阴性 #;
+
+*** bloom_filter = type_type{};
+@ bloom_filter # 布隆过滤器，支持 add、contains #;
+
+*** bloom_filter.initialize = [**self, [*bit_size, integer, 64]] => {
+    self.bit_size = bit_size;
+    self.bits = list{};
+    i = 0;
+    { return i < bit_size; } $$ {
+        self.bits.append(0);
+        i += 1;
+    };
+};
+
+*** bloom_filter._hash_a = [*self, *code] => {
+    return (code * 2654435761) % self.bit_size;
+};
+
+*** bloom_filter._hash_b = [*self, *code] => {
+    return (code * 2246822519 + 12345) % self.bit_size;
+};
+
+*** bloom_filter.add = [**self, *word] => {
+    * code = _container_encode(word);
+    * hash_a = self._hash_a(code);
+    * hash_b = self._hash_b(code);
+    self.bits[hash_a] = 1;
+    self.bits[hash_b] = 1;
+    self.bits[(hash_a + hash_b) % self.bit_size] = 1;
+};
+
+*** bloom_filter.contains = [*self, *word] => {
+    * code = _container_encode(word);
+    * hash_a = self._hash_a(code);
+    * hash_b = self._hash_b(code);
+    bit_a = self.bits[hash_a] == 1 ? 1 : 0;
+    bit_b = self.bits[hash_b] == 1 ? 1 : 0;
+    bit_c = self.bits[(hash_a + hash_b) % self.bit_size] == 1 ? 1 : 0;
+    return bit_a == 1 && bit_b == 1 && bit_c == 1 ? 1 : 0;
+};
+
+*** public = [
+    "linked_list",
+    "linked_list_node",
+    "stack",
+    "queue",
+    "binary_heap",
+    "priority_queue",
+    "double_ended_queue",
+    "hash_set",
+    "bst_node",
+    "binary_search_tree",
+    "disjoint_set",
+    "trie",
+    "bloom_filter"
+];

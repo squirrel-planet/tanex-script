@@ -1,0 +1,119 @@
+# file_system：文件系统操作 #;
+@#file_system 文件系统模块#;
+
+@ exists # 路径是否存在 #;
+*** exists = [*path] => {
+    return _system_call("file_system", "exists", [path]);
+};
+
+@ is_file # 路径是否为文件 #;
+*** is_file = [*path] => {
+    return _system_call("file_system", "is_file", [path]);
+};
+
+@ is_dir # 路径是否为目录 #;
+*** is_dir = [*path] => {
+    return _system_call("file_system", "is_dir", [path]);
+};
+
+@ list_dir # 列出目录下的名字（已排序） #;
+*** list_dir = [*path] => {
+    return _system_call("file_system", "list_dir", [path]);
+};
+
+@ make_dir # 创建单层目录 #;
+*** make_dir = [*path] => {
+    return _system_call("file_system", "make_dir", [path]);
+};
+
+@ make_dirs # 递归创建目录，已存在则不报错 #;
+*** make_dirs = [*path] => {
+    return _system_call("file_system", "make_dirs", [path]);
+};
+
+@ remove # 删除文件 #;
+*** remove = [*path] => {
+    return _system_call("file_system", "remove", [path]);
+};
+
+@ remove_dir # 递归删除目录 #;
+*** remove_dir = [*path] => {
+    return _system_call("file_system", "remove_dir", [path]);
+};
+
+@ rename # 重命名或移动 #;
+*** rename = [*source, *target] => {
+    return _system_call("file_system", "rename", [source, target]);
+};
+
+@ copy # 复制文件或目录 #;
+*** copy = [*source, *target] => {
+    return _system_call("file_system", "copy", [source, target]);
+};
+
+@ read_text # 按 UTF-8 读取文本文件 #;
+*** read_text = [*path] => {
+    return _system_call("file_system", "read_text", [path, "utf-8"]);
+};
+
+@ write_text # 按 UTF-8 写入文本文件 #;
+*** write_text = [*path, *content] => {
+    return _system_call("file_system", "write_text", [path, content, "utf-8"]);
+};
+
+@ append_text # 按 UTF-8 追加文本 #;
+*** append_text = [*path, *content] => {
+    return _system_call("file_system", "append_text", [path, content, "utf-8"]);
+};
+
+@ read_bytes # 读取文件为字节列表 #;
+*** read_bytes = [*path] => {
+    return _system_call("file_system", "read_bytes", [path]);
+};
+
+@ write_bytes # 把字节列表写入文件 #;
+*** write_bytes = [*path, *data] => {
+    return _system_call("file_system", "write_bytes", [path, data]);
+};
+
+@ size # 返回文件字节数 #;
+*** size = [*path] => {
+    return _system_call("file_system", "size", [path]);
+};
+
+@ absolute_path # 返回绝对路径 #;
+*** absolute_path = [*path] => {
+    return _system_call("file_system", "absolute_path", [path]);
+};
+
+@ join_path # 拼接路径片段 #;
+*** join_path = [*parts] => {
+    return _system_call("file_system", "join_path", parts);
+};
+
+@ current_dir # 当前工作目录 #;
+*** current_dir = [] => {
+    return _system_call("file_system", "current_dir", []);
+};
+
+@ home_dir # 用户主目录 #;
+*** home_dir = [] => {
+    return _system_call("file_system", "home_dir", []);
+};
+
+@ base_name # 路径最后一段 #;
+*** base_name = [*path] => {
+    return _system_call("file_system", "base_name", [path]);
+};
+
+@ dir_name # 路径所在目录 #;
+*** dir_name = [*path] => {
+    return _system_call("file_system", "dir_name", [path]);
+};
+
+@ extension # 文件扩展名 #;
+*** extension = [*path] => {
+    return _system_call("file_system", "extension", [path]);
+};
+
+*** public = ["exists", "is_file", "is_dir", "list_dir", "make_dir", "make_dirs", "remove", "remove_dir", "rename", "copy", "read_text", "write_text", "append_text", "read_bytes", "write_bytes", "size", "absolute_path", "join_path", "current_dir", "home_dir", "base_name", "dir_name", "extension"];

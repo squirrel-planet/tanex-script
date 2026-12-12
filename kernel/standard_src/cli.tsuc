@@ -1,0 +1,738 @@
+# cli：命令行参数解析，对标 Python 的 argparse #;
+# 支持子命令、带值选项、开关选项、位置参数、默认值与帮助信息 #;
+# 顶层解析器用 make_app 创建，子命令用 command 注册，选项按子命令名添加，空串表示顶层 #;
+# 典型用法：#;
+#   import "standard/cli" = *cli; #;
+#   * app = cli.make_app("demo", "示例工具"); #;
+#   app.command("build", "构建项目"); #;
+#   app.option("build", "-o", "--output", "输出目录", "dist"); #;
+#   app.flag("build", "-v", "--verbose", "输出详细日志"); #;
+#   app.positional("build", "target", "构建目标", true); #;
+#   * parsed = app.parse(); #;
+#   parsed.option("output"); parsed.flag("verbose"); parsed.argument("target"); #;
+
+@#cli 命令行模块#;
+
+# 字符串工具 #;
+
+*** _from_codes = [*codes] => {
+    * result = string{};
+    result.data = codes;
+    return result;
+};
+
+*** _append_codes = [**target, *text] => {
+    * index = 0;
+    { return index < text.data.size; } $$ {
+        target.append(text.data[index]);
+        index = index + 1;
+    };
+};
+
+# 字符串比较：先比长度再逐字符比，避免长度不同时越界 #;
+
+*** _text_equals = [*left, *right] => {
+    * result = false;
+    * left_size = left.data.size;
+    * same_size = left_size == right.data.size;
+    same_size ? {
+        * index = 0;
+        * matched = true;
+        { return index < left_size; } $$ {
+            left.data[index] == right.data[index] ? {} : { matched = false; };
+            index = index + 1;
+        };
+        result = matched;
+    } : {};
+    return result;
+};
+
+*** _slice = [*text, *start, *finish] => {
+    * codes = list{};
+    * index = start;
+    { return index < finish; } $$ {
+        codes.append(text.data[index]);
+        index = index + 1;
+    };
+    return _from_codes(codes);
+};
+
+*** _index_of_code = [*text, *code] => {
+    * result = -1;
+    * index = 0;
+    * found = false;
+    { return index < text.data.size && !found; } $$ {
+        text.data[index] == code ? {
+            result = index;
+            found = true;
+        } : {};
+        index = index + 1;
+    };
+    return result;
+};
+
+*** _is_digit_code = [*code] => {
+    return code >= 48 && code <= 57;
+};
+
+# 形如选项的 token：以 - 开头、长度大于 1、且不是负数字面量 #;
+
+*** _looks_like_option = [*token] => {
+    * result = false;
+    * size = token.data.size;
+    size > 1 ? {
+        * dash = token.data[0] == 45;
+        dash ? {
+            * second = token.data[1];
+            * numeric = _is_digit_code(second) || second == 46;
+            numeric ? {} : { result = true; };
+        } : {};
+    } : {};
+    return result;
+};
+
+# 由长选项名推导存储键，例如 --output-dir -> output_dir #;
+
+*** _dest_of = [*long_name] => {
+    * codes = list{};
+    * index = 0;
+    * skip_dash = true;
+    { return index < long_name.data.size; } $$ {
+        * code = long_name.data[index];
+        * is_dash = code == 45;
+        skip_dash ? {
+            is_dash ? {} : {
+                skip_dash = false;
+                codes.append(code);
+            };
+        } : {
+            is_dash ? { codes.append(95); } : { codes.append(code); };
+        };
+        index = index + 1;
+    };
+    return _from_codes(codes);
+};
+
+# 单个子命令的定义，承载选项与位置参数 #;
+
+*** cli_command = type_type{};
+@ cli_command # 单个子命令（顶层解析器也用同一种类型），承载选项与位置参数定义 #;
+
+*** cli_command.name;
+*** cli_command.description;
+*** cli_command.options;
+*** cli_command.aliases;
+*** cli_command.option_order;
+*** cli_command.positionals;
+
+*** cli_command.initialize = [**self, [*name, string, ""], [*description, string, ""]] => {
+    self.name = name;
+    self.description = description;
+    self.options = dictionary{};
+    self.aliases = dictionary{};
+    self.option_order = list{};
+    self.positionals = list{};
+};
+
+*** cli_command.add_value_option = [**self, *short, *long, [*help_text, string, ""], [*default, [string, integer, number, boolean, list, dictionary, none_type], none]] => {
+    * dest = _dest_of(long);
+    * spec = dictionary{};
+    spec["kind"] = "value";
+    spec["help"] = help_text;
+    spec["default"] = default;
+    self.options[dest] = spec;
+    * with_short = short.data.size > 0;
+    with_short ? { self.aliases[short] = dest; } : {};
+    self.aliases[long] = dest;
+    self.option_order.append(dest);
+    return self;
+};
+
+*** cli_command.add_flag = [**self, *short, *long, [*help_text, string, ""]] => {
+    * dest = _dest_of(long);
+    * spec = dictionary{};
+    spec["kind"] = "flag";
+    spec["help"] = help_text;
+    spec["default"] = false;
+    self.options[dest] = spec;
+    * with_short = short.data.size > 0;
+    with_short ? { self.aliases[short] = dest; } : {};
+    self.aliases[long] = dest;
+    self.option_order.append(dest);
+    return self;
+};
+
+*** cli_command.add_positional = [**self, *name, [*help_text, string, ""], [*required, boolean, false]] => {
+    * spec = dictionary{};
+    spec["name"] = name;
+    spec["help"] = help_text;
+    spec["required"] = required;
+    self.positionals.append(spec);
+    return self;
+};
+
+# 顶层解析器 #;
+
+*** cli_app = type_type{};
+@ cli_app # 顶层解析器：注册子命令与顶层选项，解析命令行 #;
+
+*** cli_app.name;
+*** cli_app.description;
+*** cli_app.commands;
+*** cli_app.root;
+
+*** cli_app.initialize = [**self, [*name, string, ""], [*description, string, ""]] => {
+    self.name = name;
+    self.description = description;
+    self.commands = list{};
+    self.root = cli_command{"", description};
+};
+
+@ make_app # 创建顶层解析器，name 用作帮助信息里的程序名 #;
+*** make_app = [[*name, string, ""], [*description, string, ""]] => {
+    * created = cli_app{name, description};
+    return created;
+};
+
+*** _find_index = [*app, *name] => {
+    * result = -1;
+    * index = 0;
+    * size = app.commands.size;
+    * found = false;
+    { return index < size && !found; } $$ {
+        * item = app.commands.index(index);
+        * same = _text_equals(item.name, name);
+        same ? {
+            result = index;
+            found = true;
+        } : {};
+        index = index + 1;
+    };
+    return result;
+};
+
+@ cli_app.command # 注册子命令，返回子命令名 #;
+*** cli_app.command = [**self, *name, [*description, string, ""]] => {
+    * created = cli_command{name, description};
+    self.commands.append(created);
+    return name;
+};
+
+# 定位子命令的配置：返回 [位置, 副本]，位置 -2 表示顶层，-1 表示没找到 #;
+# 容器读写都是副本，调用方改完副本必须用 index_set 写回 #;
+
+*** _locate = [*self, *target] => {
+    * is_root = type_of(target) == none_type;
+    is_root ? {} : { is_root = target.data.size == 0; };
+    * result = list{};
+    is_root ? {
+        result.append(-2);
+        result.append(self.root);
+    } : {
+        * index = _find_index(self, target);
+        * found = index >= 0;
+        found ? {
+            result.append(index);
+            result.append(self.commands.index(index));
+        } : {
+            result.append(-1);
+            result.append(none);
+        };
+    };
+    return result;
+};
+
+@ cli_app.option # 给子命令加带值选项；target 为子命令名，空串表示顶层 #;
+*** cli_app.option = [**self, *target, *short, *long, [*help_text, string, ""], [*default, [string, integer, number, boolean, list, dictionary, none_type], none]] => {
+    * located = _locate(self, target);
+    * index = located[0];
+    * spec = located[1];
+    * is_root = index == -2;
+    * found = index >= 0;
+    is_root ? {
+        spec.add_value_option(short, long, help_text, default);
+        self.root = spec;
+    } : {
+        found ? {
+            spec.add_value_option(short, long, help_text, default);
+            self.commands.index_set(index, spec);
+        } : {
+            <- error{"cli: 未注册的子命令 " + target};
+        };
+    };
+    return self;
+};
+
+@ cli_app.flag # 给子命令加开关选项；target 为子命令名，空串表示顶层 #;
+*** cli_app.flag = [**self, *target, *short, *long, [*help_text, string, ""]] => {
+    * located = _locate(self, target);
+    * index = located[0];
+    * spec = located[1];
+    * is_root = index == -2;
+    * found = index >= 0;
+    is_root ? {
+        spec.add_flag(short, long, help_text);
+        self.root = spec;
+    } : {
+        found ? {
+            spec.add_flag(short, long, help_text);
+            self.commands.index_set(index, spec);
+        } : {
+            <- error{"cli: 未注册的子命令 " + target};
+        };
+    };
+    return self;
+};
+
+@ cli_app.positional # 给子命令加位置参数；target 为子命令名，空串表示顶层 #;
+*** cli_app.positional = [**self, *target, *name, [*help_text, string, ""], [*required, boolean, false]] => {
+    * located = _locate(self, target);
+    * index = located[0];
+    * spec = located[1];
+    * is_root = index == -2;
+    * found = index >= 0;
+    is_root ? {
+        spec.add_positional(name, help_text, required);
+        self.root = spec;
+    } : {
+        found ? {
+            spec.add_positional(name, help_text, required);
+            self.commands.index_set(index, spec);
+        } : {
+            <- error{"cli: 未注册的子命令 " + target};
+        };
+    };
+    return self;
+};
+
+# 解析结果 #;
+
+*** cli_result = type_type{};
+@ cli_result # 解析结果：子命令名、选项值、位置参数、多余参数与帮助请求标记 #;
+
+*** cli_result.command_name;
+*** cli_result.spec;
+*** cli_result.values;
+*** cli_result.arguments;
+*** cli_result.argument_order;
+*** cli_result.extra;
+*** cli_result.help_requested;
+
+*** cli_result.initialize = [**self] => {
+    self.command_name = "";
+    self.spec = none;
+    self.values = dictionary{};
+    self.arguments = dictionary{};
+    self.argument_order = list{};
+    self.extra = list{};
+    self.help_requested = false;
+};
+
+@ cli_result.option # 取选项值，未提供时返回默认值 #;
+*** cli_result.option = [*self, *name] => {
+    * value = self.values[name];
+    * absent = type_of(value) == none_type ? true : false;
+    absent ? { value = _default_of(self.spec, name); } : {};
+    return value;
+};
+
+*** _default_of = [*command, *name] => {
+    * result = none;
+    * absent = type_of(command) == none_type ? true : false;
+    absent ? {} : {
+        * spec = command.options[name];
+        * missing = type_of(spec) == none_type ? true : false;
+        missing ? {} : { result = spec["default"]; };
+    };
+    return result;
+};
+
+@ cli_result.flag # 取开关选项，未出现时返回 false #;
+*** cli_result.flag = [*self, *name] => {
+    * value = self.values[name];
+    * result = false;
+    value ? { result = true; } : {};
+    return result;
+};
+
+@ cli_result.argument # 按名字取位置参数 #;
+*** cli_result.argument = [*self, *name] => {
+    * value = self.arguments[name];
+    return value;
+};
+
+@ cli_result.argument_at # 按出现顺序取位置参数 #;
+*** cli_result.argument_at = [*self, *index] => {
+    * value = none;
+    * size = self.argument_order.size;
+    * fits = index >= 0 && index < size;
+    fits ? {
+        * name = self.argument_order[index];
+        value = self.arguments[name];
+    } : {};
+    return value;
+};
+
+@ cli_result.has # 判断某个选项或位置参数是否被提供 #;
+*** cli_result.has = [*self, *name] => {
+    * value = self.values[name];
+    * present = type_of(value) == none_type ? false : true;
+    present ? {} : {
+        value = self.arguments[name];
+        present = type_of(value) == none_type ? false : true;
+    };
+    return present;
+};
+
+# 帮助信息 #;
+
+*** _pad = [*text, *width] => {
+    * codes = list{};
+    _append_codes(codes, text);
+    * index = text.data.size;
+    { return index < width; } $$ {
+        codes.append(32);
+        index = index + 1;
+    };
+    return _from_codes(codes);
+};
+
+*** _alias_list = [*command, *dest] => {
+    * result = "";
+    * entries = command.aliases.entries();
+    * index = 0;
+    * written = false;
+    { return index < entries.size; } $$ {
+        * pair = entries[index];
+        * matches = _text_equals(pair[1], dest);
+        matches ? {
+            written ? { result = result + ", "; } : {};
+            result = result + pair[0];
+            written = true;
+        } : {};
+        index = index + 1;
+    };
+    return result;
+};
+
+*** _option_line = [*command, *dest] => {
+    * spec = command.options[dest];
+    * aliases = _alias_list(command, dest);
+    * is_flag = _text_equals(spec["kind"], "flag");
+    * line = aliases;
+    is_flag ? {} : { line = line + " <值>"; };
+    * padded = _pad(line, 24);
+    * default = spec["default"];
+    * has_default = type_of(default) == none_type ? false : true;
+    is_flag ? { has_default = false; } : {};
+    * help_text = _convert_to_string(spec["help"]);
+    has_default ? {
+        * default_text = _convert_to_string(default);
+        line = padded + help_text + "（默认 " + default_text + "）";
+    } : {
+        line = padded + help_text;
+    };
+    return line;
+};
+
+*** _help_line = [] => {
+    return _pad("-h, --help", 24) + "显示帮助信息";
+};
+
+*** _usage_of = [*app, *command] => {
+    * usage = "用法: " + _convert_to_string(app.name);
+    * is_root = command.name.data.size == 0;
+    is_root ? {} : { usage = usage + " " + _convert_to_string(command.name); };
+    usage = usage + " [选项]";
+    * index = 0;
+    * size = command.positionals.size;
+    { return index < size; } $$ {
+        * spec = command.positionals[index];
+        usage = usage + " <" + _convert_to_string(spec["name"]) + ">";
+        index = index + 1;
+    };
+    return usage;
+};
+
+*** _help_of = [*app, *command] => {
+    * lines = list{};
+    lines.append(_usage_of(app, command));
+    * description = _convert_to_string(command.description);
+    description.data.size > 0 ? {
+        lines.append("");
+        lines.append(description);
+    } : {};
+    * is_root = command.name.data.size == 0;
+    * command_size = app.commands.size;
+    * show_commands = is_root && command_size > 0;
+    show_commands ? {
+        lines.append("");
+        lines.append("子命令:");
+        * index = 0;
+        { return index < command_size; } $$ {
+            * item = app.commands.index(index);
+            * line = "  " + _pad(_convert_to_string(item.name), 14) + _convert_to_string(item.description);
+            lines.append(line);
+            index = index + 1;
+        };
+    } : {};
+    * option_size = command.option_order.size;
+    lines.append("");
+    lines.append("选项:");
+    * index = 0;
+    { return index < option_size; } $$ {
+        * dest = command.option_order[index];
+        lines.append("  " + _option_line(command, dest));
+        index = index + 1;
+    };
+    lines.append("  " + _help_line());
+    * positional_size = command.positionals.size;
+    positional_size > 0 ? {
+        lines.append("");
+        lines.append("位置参数:");
+        * index = 0;
+        { return index < positional_size; } $$ {
+            * spec = command.positionals[index];
+            * line = "  " + _pad(_convert_to_string(spec["name"]), 14) + _convert_to_string(spec["help"]);
+            * required = spec["required"];
+            required ? { line = line + "（必填）"; } : {};
+            lines.append(line);
+            index = index + 1;
+        };
+    } : {};
+    * builder = string{};
+    * index = 0;
+    * total = lines.size;
+    { return index < total; } $$ {
+        index > 0 ? { builder.push_char(10); } : {};
+        _append_codes(builder.data, lines[index]);
+        index = index + 1;
+    };
+    return builder;
+};
+
+@ cli_app.help_text # 生成顶层帮助文本 #;
+*** cli_app.help_text = [*self] => {
+    * text = _help_of(self, self.root);
+    return text;
+};
+
+@ cli_app.print_help # 输出顶层帮助文本 #;
+*** cli_app.print_help = [*self] => {
+    * text = _help_of(self, self.root);
+    standard_output << text;
+    standard_output << "\n";
+};
+
+@ cli_app.command_help_text # 生成指定子命令的帮助文本 #;
+*** cli_app.command_help_text = [*self, *name] => {
+    * index = _find_index(self, name);
+    * found = index >= 0;
+    * text = _help_of(self, self.root);
+    found ? {
+        * command = self.commands.index(index);
+        text = _help_of(self, command);
+    } : {};
+    return text;
+};
+
+# 解析 #;
+
+*** _option_value = [*command, *raw_name] => {
+    * result = none;
+    * dest = command.aliases[raw_name];
+    * known = type_of(dest) == none_type ? false : true;
+    known ? {
+        * spec = command.options[dest];
+        * is_flag = _text_equals(spec["kind"], "flag");
+        * item = list{};
+        item.append(dest);
+        item.append(is_flag);
+        result = item;
+    } : {};
+    return result;
+};
+
+*** _missing_positional = [*command, *arguments] => {
+    * result = "";
+    * index = 0;
+    * size = command.positionals.size;
+    * found = false;
+    { return index < size && !found; } $$ {
+        * spec = command.positionals[index];
+        * required = spec["required"];
+        required ? {
+            * value = arguments[spec["name"]];
+            * absent = type_of(value) == none_type ? true : false;
+            absent ? {
+                result = _convert_to_string(spec["name"]);
+                found = true;
+            } : {};
+        } : {};
+        index = index + 1;
+    };
+    return result;
+};
+
+*** _drop_first = [*source] => {
+    * result = list{};
+    * index = 1;
+    * size = source.size;
+    { return index < size; } $$ {
+        result.append(source[index]);
+        index = index + 1;
+    };
+    return result;
+};
+
+*** _program_args = [] => {
+    * raw = args | _ : none : args;
+    return raw;
+};
+
+*** _parse_tokens = [*app, *tokens] => {
+    * output = cli_result{};
+    * command_size = app.commands.size;
+    * selected = app.root;
+    * command_name = "";
+    * command_index = -1;
+    * index = 0;
+    * size = tokens.size;
+    { return index < size && command_index < 0; } $$ {
+        * token = tokens[index];
+        * is_option = _looks_like_option(token);
+        is_option ? {} : {
+            * found_index = _find_index(app, token);
+            * known = found_index >= 0;
+            known ? {
+                selected = app.commands.index(found_index);
+                command_name = token;
+                command_index = index;
+            } : {
+                command_size > 0 ? {
+                    <- error{"cli: 未知子命令 " + token};
+                } : {};
+            };
+        };
+        index = index + 1;
+    };
+    * values = dictionary{};
+    * arguments = dictionary{};
+    * argument_order = list{};
+    * extra = list{};
+    * positionals = selected.positionals;
+    * positional_size = positionals.size;
+    * position_index = 0;
+    * help = false;
+    index = 0;
+    { return index < size; } $$ {
+        * skipped = index == command_index;
+        skipped ? {} : {
+            * token = tokens[index];
+            * is_option = _looks_like_option(token);
+            is_option ? {
+                * equals = _index_of_code(token, 61);
+                * has_inline = equals >= 0;
+                * raw_name = has_inline ? _slice(token, 0, equals) : token;
+                * wants_help = _text_equals(raw_name, "-h") || _text_equals(raw_name, "--help");
+                wants_help ? {
+                    help = true;
+                } : {
+                    * item = _option_value(selected, raw_name);
+                    * known = type_of(item) == none_type ? false : true;
+                    # 子命令里没定义时回退到顶层选项，让全局开关在任何位置都能用 #;
+                    known ? {} : {
+                        * global_item = _option_value(app.root, raw_name);
+                        * is_global = type_of(global_item) == none_type ? false : true;
+                        is_global ? {
+                            item = global_item;
+                            known = true;
+                        } : {};
+                    };
+                    known ? {
+                        * dest = item[0];
+                        * is_flag = item[1];
+                        * existing = values[dest];
+                        * repeated = type_of(existing) == none_type ? false : true;
+                        repeated ? {} : {
+                            is_flag ? {
+                                * enabled = true;
+                                values[dest] = enabled;
+                            } : {
+                                has_inline ? {
+                                    values[dest] = _slice(token, equals + 1, token.data.size);
+                                } : {
+                                    * has_next = index + 1 < size;
+                                    has_next ? {
+                                        index = index + 1;
+                                        * argument = tokens[index];
+                                        values[dest] = argument;
+                                    } : {
+                                        <- error{"cli: 选项 " + raw_name + " 缺少值"};
+                                    };
+                                };
+                            };
+                        };
+                    } : {
+                        <- error{"cli: 未知选项 " + raw_name};
+                    };
+                };
+            } : {
+                * fits = position_index < positional_size;
+                fits ? {
+                    * spec = positionals[position_index];
+                    arguments[spec["name"]] = token;
+                    argument_order.append(spec["name"]);
+                    position_index = position_index + 1;
+                } : {
+                    extra.append(token);
+                };
+            };
+        };
+        index = index + 1;
+    };
+    help ? {} : {
+        * missing = _missing_positional(selected, arguments);
+        * complete = missing.data.size == 0;
+        complete ? {} : { <- error{"cli: 缺少必填位置参数 " + missing}; };
+    };
+    * show_help = help || size == 0;
+    * shown = show_help && command_size >= 0;
+    shown ? {
+        * text = command_index >= 0 ? _help_of(app, selected) : _help_of(app, app.root);
+        standard_output << text;
+        standard_output << "\n";
+    } : {};
+    output.command_name = command_name;
+    output.spec = selected;
+    output.values = values;
+    output.arguments = arguments;
+    output.argument_order = argument_order;
+    output.extra = extra;
+    output.help_requested = shown;
+    return output;
+};
+
+@ cli_app.parse # 解析参数；不传列表时使用运行时注入的全局 args（-r 透传） #;
+*** cli_app.parse = [*self, [*argv, [list], none]] => {
+    * supplied = type_of(argv) == none_type ? false : true;
+    * tokens = list{};
+    supplied ? {
+        tokens = argv;
+    } : {
+        * raw = _program_args();
+        * available = type_of(raw) == none_type ? false : true;
+        available ? { tokens = _drop_first(raw); } : {
+            <- error{"cli: 没有可解析的参数，请调用 parse(参数列表) 或使用 -r 传入程序参数"};
+        };
+    };
+    * output = _parse_tokens(self, tokens);
+    return output;
+};
+
+*** public = [
+    "make_app",
+    "cli_app",
+    "cli_command",
+    "cli_result"
+];

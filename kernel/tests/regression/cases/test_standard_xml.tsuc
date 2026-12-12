@@ -1,0 +1,31 @@
+# standard/xml 回归用例 #;
+# 覆盖反序列化（属性、重复子元素、混合文本、实体）与序列化（含声明）双向转换 #;
+
+import "standard";
+import "standard/xml" = *xml;
+
+* doc = xml.parse("<root id=\"7\"><item>a</item><item>b</item></root>");
+standard.output(xml.to_text(doc));
+standard.output("|");
+
+* body = doc["root"];
+type_of(body["@id"]) == string ? { standard.output("ATTR_OK|"); } : { standard.output("ATTR_FAIL|"); };
+body["item"].size == 2 ? { standard.output("REPEAT_OK|"); } : { standard.output("REPEAT_FAIL|"); };
+
+standard.output(xml.to_text(xml.parse_element("<leaf>x</leaf>")));
+standard.output("|");
+
+* merged = xml.parse("<r>head<b />tail</r>");
+standard.output(merged["r"]["#text"]);
+standard.output("|");
+
+standard.output(xml.to_text(xml.parse("<r>&#65;&#x42;</r>")));
+standard.output("|");
+
+* built = dictionary{};
+* items = dictionary{};
+items["item"] = [1, 2];
+built["list"] = items;
+standard.output(xml.stringify(built));
+standard.output("|");
+standard.output(xml.stringify(built, true));

@@ -1,0 +1,78 @@
+# test：轻量测试框架（类似 pytest 的断言与用例运行器） #;
+@#test 测试模块#;
+
+* test_state = [0, 0, list{}];
+
+*** _reset = [] => {
+    test_state[0] = 0;
+    test_state[1] = 0;
+    test_state[2].clear();
+};
+
+@ assert_true # 断言条件为真 #;
+*** assert_true = [*condition, [*message, string, "assert_true 失败"]] => {
+    condition ? {} : { <- error{message}; };
+};
+
+@ assert_false # 断言条件为假 #;
+*** assert_false = [*condition, [*message, string, "assert_false 失败"]] => {
+    condition ? { <- error{message}; } : {};
+};
+
+@ assert_equal # 断言两个值相等，使用 Python 侧比较以规避字符串比较限制 #;
+*** assert_equal = [*actual, *expected, [*message, string, "assert_equal 失败"]] => {
+    _system_call("test", "equal", [actual, expected]) ? {} : { <- error{message}; };
+};
+
+@ assert_not_equal # 断言两个值不相等 #;
+*** assert_not_equal = [*actual, *expected, [*message, string, "assert_not_equal 失败"]] => {
+    _system_call("test", "equal", [actual, expected]) ? { <- error{message}; } : {};
+};
+
+@ assert_raises # 断言函数执行时抛出异常 #;
+*** assert_raises = [*function, [*message, string, "assert_raises 失败"]] => {
+    * raised = false;
+    function() | expected_error : {
+        raised = true;
+    } : {};
+    raised ? {} : { <- error{message}; };
+};
+
+@ run_case # 运行单个用例并计入统计 #;
+*** run_case = [*name, *function] => {
+    function() | case_error : {
+        test_state[1] += 1;
+        test_state[2].append({ "name": name, "message": case_error.what });
+    } : {
+        test_state[0] += 1;
+    };
+};
+
+@ run # 运行用例列表，每项为 [名称, 函数]，返回统计字典 #;
+*** run = [*cases] => {
+    _reset();
+    * index = 0;
+    { return index < cases.size; } $$ {
+        * case = cases[index];
+        run_case(case[0], case[1]);
+        index += 1;
+    };
+    return report();
+};
+
+@ describe # 为一组用例附加名称后运行，返回统计字典 #;
+*** describe = [*name, *cases] => {
+    return run(cases);
+};
+
+@ report # 返回当前统计字典 #;
+*** report = [] => {
+    return {
+        "passed": test_state[0],
+        "failed": test_state[1],
+        "total": test_state[0] + test_state[1],
+        "messages": test_state[2]
+    };
+};
+
+*** public = ["assert_true", "assert_false", "assert_equal", "assert_not_equal", "assert_raises", "run_case", "run", "describe", "report"];

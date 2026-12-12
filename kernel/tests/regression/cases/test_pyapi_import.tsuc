@@ -1,0 +1,18 @@
+import "standard";
+import "python_api/demo" = *d;
+import "python_api/demo.py" = *explicit;
+import "python_api/mathx" = *mx;
+-> "python_api/mathx/vec";
+-> "python_api";
+
+d.add(1, 2) == 3 ? { standard.output("IMPORT_PY_OK|"); } : { standard.output("IMPORT_PY_FAIL|"); };
+
+d.greet("ts") == "hello ts" ? { standard.output("IMPORT_CALL_OK|"); } : { standard.output("IMPORT_CALL_FAIL|"); };
+
+explicit.add(2, 3) == 5 ? { standard.output("EXPLICIT_PY_OK|"); } : { standard.output("EXPLICIT_PY_FAIL|"); };
+
+mx.vec.length(3, 4) == 5 ? { standard.output("SUBPKG_OK|"); } : { standard.output("SUBPKG_FAIL|"); };
+
+d.describe(length(3, 4)) == "VAL=5.0" ? { standard.output("INCLUDE_PY_OK|"); } : { standard.output("INCLUDE_PY_FAIL|"); };
+
+demo.greet("ts") == "hello ts" ? { standard.output("INCLUDE_PKG_OK|"); } : { standard.output("INCLUDE_PKG_FAIL|"); };

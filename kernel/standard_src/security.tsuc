@@ -1,0 +1,39 @@
+# security：哈希、HMAC、安全随机与 UUID #;
+@#security 安全模块#;
+
+@ hash # 计算字符串哈希的十六进制摘要 #;
+*** hash = [*text, [*algorithm, string, "sha256"]] => {
+    return _system_call("security", "hash", [text, algorithm]);
+};
+
+@ hash_bytes # 计算字节列表哈希的十六进制摘要 #;
+*** hash_bytes = [*data, [*algorithm, string, "sha256"]] => {
+    return _system_call("security", "hash_bytes", [data, algorithm]);
+};
+
+@ hmac # 计算 HMAC 十六进制摘要 #;
+*** hmac = [*text, *key, [*algorithm, string, "sha256"]] => {
+    return _system_call("security", "hmac", [text, key, algorithm]);
+};
+
+@ random_integer # 返回 [lower, upper) 区间的安全随机整数 #;
+*** random_integer = [*lower, *upper] => {
+    return _system_call("security", "random_integer", [lower, upper]);
+};
+
+@ random_bytes # 返回安全随机字节列表 #;
+*** random_bytes = [*count] => {
+    return _system_call("security", "random_bytes", [count]);
+};
+
+@ compare_digest # 常量时间比较两个字符串 #;
+*** compare_digest = [*first, *second] => {
+    return _system_call("security", "compare_digest", [first, second]);
+};
+
+@ uuid # 生成 UUID v4 字符串 #;
+*** uuid = [] => {
+    return _system_call("security", "uuid", []);
+};
+
+*** public = ["hash", "hash_bytes", "hmac", "random_integer", "random_bytes", "compare_digest", "uuid"];

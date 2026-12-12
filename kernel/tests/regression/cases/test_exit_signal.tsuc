@@ -1,0 +1,11 @@
+# 1.6.0 exit 静默退出回归 #;
+# exit{0} 不可被 | 捕获，投出后立即终止程序，退出码 0 且不打印错误 #;
+# 因此 catch / else / 后续语句都不应产生输出，最终只剩 BEFORE_EXIT_OK| #;
+
+import "standard";
+
+standard.output("BEFORE_EXIT_OK|");
+
+{ <- exit{0}; } | *e : { standard.output("EXIT_CAUGHT_FAIL|"); } : { standard.output("EXIT_ELSE_FAIL|"); };
+
+standard.output("AFTER_EXIT_FAIL|");

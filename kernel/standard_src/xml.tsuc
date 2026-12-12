@@ -1,0 +1,701 @@
+# xml：与 json 模块对应的 XML 序列化与反序列化 #;
+# 映射规则与 xmltodict 一致，便于和 json 模块互转 #;
+# 元素映射为字典，键是标签名；属性键名前缀是 @；文本内容用单独的文本键 #;
+# 重复的子元素合并为同名键的列表；只有文本的元素直接返回字符串 #;
+
+@#xml 序列化模块#;
+
+*** _from_codes = [*codes] => {
+    * result = string{};
+    result.data = codes;
+    return result;
+};
+
+*** _append_codes = [**target, *text] => {
+    * index = 0;
+    { return index < text.data.size; } $$ {
+        target.append(text.data[index]);
+        index = index + 1;
+    };
+};
+
+*** _is_blank_code = [*code] => {
+    return code == 32 || code == 9 || code == 10 || code == 13;
+};
+
+# 字符串比较：先比长度再逐字符比，避免 string.equal 在长度不同时越界 #;
+*** _text_equals = [*left, *right] => {
+    * result = false;
+    * left_size = left.data.size;
+    * right_size = right.data.size;
+    * same_size = left_size == right_size;
+    same_size ? {
+        * index = 0;
+        * matched = true;
+        { return index < left_size; } $$ {
+            left.data[index] == right.data[index] ? {} : { matched = false; };
+            index = index + 1;
+        };
+        result = matched;
+    } : {};
+    return result;
+};
+
+# 值的形态判定 #;
+
+*** _is_string = [*value] => {
+    return type_of(value) == string;
+};
+
+*** _is_dictionary = [*value] => {
+    return type_of(value) == dictionary;
+};
+
+*** _is_list = [*value] => {
+    return type_of(value) == list;
+};
+
+*** _value_text = [*value] => {
+    * kind = type_of(value);
+    * result = "";
+    kind == none_type ? {} : { result = _convert_to_string(value); };
+    return result;
+};
+
+# 文本转义：attribute 为 true 时连引号一起转义 #;
+
+*** _escape_code = [**codes, *code, *attribute] => {
+    * handled = true;
+    code == 38 ? { _append_codes(codes, "&amp;"); } : {
+        code == 60 ? { _append_codes(codes, "&lt;"); } : {
+            code == 62 ? { _append_codes(codes, "&gt;"); } : {
+                code == 34 ? {
+                    attribute ? { _append_codes(codes, "&quot;"); } : { handled = false; };
+                } : {
+                    code == 39 ? {
+                        attribute ? { _append_codes(codes, "&apos;"); } : { handled = false; };
+                    } : {
+                        handled = false;
+                    };
+                };
+            };
+        };
+    };
+    handled ? {} : { codes.append(code); };
+};
+
+*** _escape_text = [**codes, *text, *attribute] => {
+    * index = 0;
+    { return index < text.data.size; } $$ {
+        _escape_code(codes, text.data[index], attribute);
+        index = index + 1;
+    };
+};
+
+# 键的分类 #;
+
+*** _key_text = [*key] => {
+    * as_string = _is_string(key);
+    * result = as_string ? key : _convert_to_string(key);
+    return result;
+};
+
+*** _key_is_attribute = [*key] => {
+    * result = false;
+    * is_string = _is_string(key);
+    is_string ? {
+        * size = key.data.size;
+        size > 0 ? {
+            * first = key.data[0];
+            first == 64 ? { result = true; } : {};
+        } : {};
+    } : {};
+    return result;
+};
+
+*** _key_is_text = [*key] => {
+    * result = false;
+    * is_string = _is_string(key);
+    is_string ? {
+        * codes = key.data;
+        * size = codes.size;
+        size == 5 ? {
+            * matched = true;
+            codes[0] == 35 ? {} : { matched = false; };
+            codes[1] == 116 ? {} : { matched = false; };
+            codes[2] == 101 ? {} : { matched = false; };
+            codes[3] == 120 ? {} : { matched = false; };
+            codes[4] == 116 ? {} : { matched = false; };
+            matched ? { result = true; } : {};
+        } : {};
+    } : {};
+    return result;
+};
+
+*** _attribute_name = [*key] => {
+    * codes = list{};
+    * index = 1;
+    { return index < key.data.size; } $$ {
+        codes.append(key.data[index]);
+        index = index + 1;
+    };
+    return _from_codes(codes);
+};
+
+# 元素序列化 #;
+
+*** _append_open_tag = [**codes, *name] => {
+    codes.append(60);
+    _append_codes(codes, _key_text(name));
+};
+
+*** _append_empty_tag = [**codes] => {
+    codes.append(32);
+    codes.append(47);
+    codes.append(62);
+};
+
+*** _append_close_tag = [**codes, *name] => {
+    codes.append(60);
+    codes.append(47);
+    _append_codes(codes, _key_text(name));
+    codes.append(62);
+};
+
+*** _append_attributes = [**codes, *entries] => {
+    * index = 0;
+    { return index < entries.size; } $$ {
+        * pair = entries[index];
+        * is_attribute = _key_is_attribute(pair[0]);
+        is_attribute ? {
+            codes.append(32);
+            _append_codes(codes, _attribute_name(pair[0]));
+            codes.append(61);
+            codes.append(34);
+            * text = _value_text(pair[1]);
+            _escape_text(codes, text, true);
+            codes.append(34);
+        } : {};
+        index = index + 1;
+    };
+};
+
+*** _body_text = [*entries] => {
+    * result = "";
+    * index = 0;
+    { return index < entries.size; } $$ {
+        * pair = entries[index];
+        * is_text = _key_is_text(pair[0]);
+        is_text ? { result = _value_text(pair[1]); } : {};
+        index = index + 1;
+    };
+    return result;
+};
+
+*** _has_body = [*entries] => {
+    * result = false;
+    * index = 0;
+    { return index < entries.size; } $$ {
+        * pair = entries[index];
+        * is_attribute = _key_is_attribute(pair[0]);
+        is_attribute ? {} : {
+            * is_text = _key_is_text(pair[0]);
+            is_text ? {
+                * text = _value_text(pair[1]);
+                text.data.size > 0 ? { result = true; } : {};
+            } : {
+                result = true;
+            };
+        };
+        index = index + 1;
+    };
+    return result;
+};
+
+*** _append_body = [**codes, *entries] => {
+    * text = _body_text(entries);
+    text.data.size > 0 ? { _escape_text(codes, text, false); } : {};
+    * index = 0;
+    { return index < entries.size; } $$ {
+        * pair = entries[index];
+        * is_attribute = _key_is_attribute(pair[0]);
+        * is_text = _key_is_text(pair[0]);
+        * skip = is_attribute || is_text;
+        skip ? {} : { _append_element(codes, pair[0], pair[1]); };
+        index = index + 1;
+    };
+};
+
+*** _append_element = [**codes, *name, *content] => {
+    * repeated = _is_list(content);
+    repeated ? {
+        * index = 0;
+        { return index < content.size; } $$ {
+            _append_single_element(codes, name, content.index(index));
+            index = index + 1;
+        };
+    } : {
+        _append_single_element(codes, name, content);
+    };
+};
+
+*** _append_single_element = [**codes, *name, *content] => {
+    _append_open_tag(codes, name);
+    * is_dictionary = _is_dictionary(content);
+    is_dictionary ? {
+        * entries = content.entries();
+        _append_attributes(codes, entries);
+        * has_body = _has_body(entries);
+        has_body ? {
+            codes.append(62);
+            _append_body(codes, entries);
+            _append_close_tag(codes, name);
+        } : {
+            _append_empty_tag(codes);
+        };
+    } : {
+        * text = _value_text(content);
+        * has_text = text.data.size > 0;
+        has_text ? {
+            codes.append(62);
+            _escape_text(codes, text, false);
+            _append_close_tag(codes, name);
+        } : {
+            _append_empty_tag(codes);
+        };
+    };
+};
+
+@ stringify # 把根元素字典序列化为 XML 文本，declaration 为 true 时带 XML 声明 #;
+*** stringify = [*value, [*declaration, boolean, false]] => {
+    * is_dictionary = _is_dictionary(value);
+    is_dictionary ? {} : { <- error{"xml stringify: 顶层必须是字典"}; };
+    * entries = value.entries();
+    * count = entries.size;
+    count > 0 ? {} : { <- error{"xml stringify: 顶层字典至少要有一个根元素"}; };
+    * codes = list{};
+    declaration ? {
+        _append_codes(codes, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    } : {};
+    * index = 0;
+    { return index < count; } $$ {
+        * pair = entries[index];
+        _append_element(codes, pair[0], pair[1]);
+        index = index + 1;
+    };
+    return _from_codes(codes);
+};
+
+@ to_text # 序列化为不带 XML 声明的 XML 文本 #;
+*** to_text = [*value] => {
+    * result = stringify(value, false);
+    return result;
+};
+
+# 解析 #;
+# 解析位置放在单元素列表里：列表是对象，任何函数内都能直接改写 #;
+
+* _cursor = [0];
+
+*** _peek = [*text] => {
+    * result = -1;
+    * index = _cursor[0];
+    index < text.data.size ? { result = text.data[index]; } : {};
+    return result;
+};
+
+*** _peek_at = [*text, *offset] => {
+    * index = _cursor[0] + offset;
+    * result = -1;
+    index < text.data.size ? { result = text.data[index]; } : {};
+    return result;
+};
+
+*** _next = [*text] => {
+    * result = _peek(text);
+    _cursor[0] = _cursor[0] + 1;
+    return result;
+};
+
+*** _skip_space = [*text] => {
+    * go = true;
+    { return go; } $$ {
+        * code = _peek(text);
+        * blank = _is_blank_code(code);
+        blank ? { _cursor[0] = _cursor[0] + 1; } : { go = false; };
+    };
+};
+
+*** _skip_until_pair = [*text, *first, *second] => {
+    * go = true;
+    { return go; } $$ {
+        * code = _peek(text);
+        code == -1 ? { go = false; } : {
+            _cursor[0] = _cursor[0] + 1;
+            code == first ? {
+                * after = _peek(text);
+                after == second ? {
+                    _cursor[0] = _cursor[0] + 1;
+                    go = false;
+                } : {};
+            } : {};
+        };
+    };
+};
+
+*** _skip_comment = [*text] => {
+    * go = true;
+    _cursor[0] = _cursor[0] + 4;
+    { return go; } $$ {
+        * code = _peek(text);
+        code == -1 ? { go = false; } : {
+            * is_dash = code == 45;
+            _cursor[0] = _cursor[0] + 1;
+            is_dash ? {
+                * second = _peek(text);
+                second == 45 ? {
+                    * third = _peek_at(text, 1);
+                    third == 62 ? {
+                        _cursor[0] = _cursor[0] + 2;
+                        go = false;
+                    } : {};
+                } : {};
+            } : {};
+        };
+    };
+};
+
+*** _skip_doctype = [*text] => {
+    * go = true;
+    { return go; } $$ {
+        * code = _peek(text);
+        code == -1 ? { go = false; } : {
+            _cursor[0] = _cursor[0] + 1;
+            code == 62 ? { go = false; } : {};
+        };
+    };
+};
+
+*** _skip_misc = [*text] => {
+    * go = true;
+    { return go; } $$ {
+        _skip_space(text);
+        * code = _peek(text);
+        code == 60 ? {
+            * second = _peek_at(text, 1);
+            * is_declaration = second == 63;
+            * is_markup = second == 33;
+            * is_comment = is_markup && _peek_at(text, 2) == 45;
+            is_declaration ? { _skip_until_pair(text, 63, 62); } : {
+                is_comment ? { _skip_comment(text); } : {
+                    is_markup ? { _skip_doctype(text); } : { go = false; };
+                };
+            };
+        } : {
+            go = false;
+        };
+    };
+};
+
+*** _is_name_end = [*code] => {
+    return code == -1 || _is_blank_code(code) || code == 47 || code == 62 || code == 61 || code == 60;
+};
+
+*** _read_name = [*text] => {
+    * codes = list{};
+    * go = true;
+    { return go; } $$ {
+        * code = _peek(text);
+        * finished = _is_name_end(code);
+        finished ? { go = false; } : { codes.append(_next(text)); };
+    };
+    return _from_codes(codes);
+};
+
+*** _expect = [*text, *code, *hint] => {
+    * current = _peek(text);
+    * matched = current == code;
+    matched ? { _next(text); } : {
+        * where = _convert_to_string(_cursor[0]);
+        <- error{"xml parse: 缺少 " + hint + "（位置 " + where + "）"};
+    };
+};
+
+*** _slice_text = [*text, *start, *finish] => {
+    * codes = list{};
+    * index = start;
+    { return index < finish; } $$ {
+        codes.append(text.data[index]);
+        index = index + 1;
+    };
+    return _from_codes(codes);
+};
+
+*** _digits_value = [*text, *start, *finish, *base] => {
+    * result = 0;
+    * index = start;
+    { return index < finish; } $$ {
+        * code = text.data[index];
+        * digit = code - 48;
+        code >= 65 ? {
+            code >= 97 ? { digit = code - 87; } : { digit = code - 55; };
+        } : {};
+        result = result * base + digit;
+        index = index + 1;
+    };
+    return result;
+};
+
+*** _append_entity = [**codes, *text, *start, *finish] => {
+    * name = _slice_text(text, start, finish);
+    * matched = true;
+    * is_amp = _text_equals(name, "amp");
+    * is_lt = _text_equals(name, "lt");
+    * is_gt = _text_equals(name, "gt");
+    * is_quot = _text_equals(name, "quot");
+    * is_apos = _text_equals(name, "apos");
+    * is_nbsp = _text_equals(name, "nbsp");
+    is_amp ? { codes.append(38); } : {
+        is_lt ? { codes.append(60); } : {
+            is_gt ? { codes.append(62); } : {
+                is_quot ? { codes.append(34); } : {
+                    is_apos ? { codes.append(39); } : {
+                        is_nbsp ? { codes.append(32); } : { matched = false; };
+                    };
+                };
+            };
+        };
+    };
+    matched ? {} : {
+        * size = name.data.size;
+        * is_numeric = size > 1 && name.data[0] == 35;
+        is_numeric ? {
+            * is_hex = name.data[1] == 120;
+            * value = is_hex ? _digits_value(name, 2, size, 16) : _digits_value(name, 1, size, 10);
+            codes.append(value);
+        } : {
+            codes.append(38);
+            _append_codes(codes, name);
+            codes.append(59);
+        };
+    };
+};
+
+*** _unescape = [*text] => {
+    * codes = list{};
+    * index = 0;
+    { return index < text.data.size; } $$ {
+        * code = text.data[index];
+        * is_amp = code == 38;
+        is_amp ? {
+            * finish = index + 1;
+            { return finish < text.data.size && text.data[finish] != 59; } $$ {
+                finish = finish + 1;
+            };
+            * closed = finish < text.data.size;
+            closed ? {
+                _append_entity(codes, text, index + 1, finish);
+                index = finish;
+            } : {
+                codes.append(code);
+            };
+        } : {
+            codes.append(code);
+        };
+        index = index + 1;
+    };
+    return _from_codes(codes);
+};
+
+*** _parse_attributes = [*text] => {
+    * result = list{};
+    * go = true;
+    { return go; } $$ {
+        _skip_space(text);
+        * code = _peek(text);
+        * finished = code == -1 || code == 62 || code == 47;
+        finished ? { go = false; } : {
+            * name = _read_name(text);
+            * named = name.data.size > 0;
+            named ? {} : { <- error{"xml parse: 属性名不合法"}; };
+            * value = "";
+            _skip_space(text);
+            * has_value = _peek(text) == 61;
+            has_value ? {
+                _next(text);
+                _skip_space(text);
+                * quote = _peek(text);
+                * quoted = quote == 34 || quote == 39;
+                quoted ? {
+                    _next(text);
+                    * codes = list{};
+                    { return _peek(text) != quote && _peek(text) != -1; } $$ {
+                        codes.append(_next(text));
+                    };
+                    _next(text);
+                    value = _unescape(_from_codes(codes));
+                } : {
+                    <- error{"xml parse: 属性 " + name + " 的值缺少引号"};
+                };
+            } : {};
+            * pair = list{};
+            pair.append("@" + name);
+            pair.append(value);
+            result.append(pair);
+        };
+    };
+    return result;
+};
+
+*** _merge_child = [**result, **seen, *name, *content] => {
+    * exists = seen[name];
+    * is_new = type_of(exists) == none_type;
+    is_new ? {
+        seen[name] = true;
+        result[name] = content;
+    } : {
+        * existing = result[name];
+        * repeated = _is_list(existing);
+        repeated ? {
+            existing.append(content);
+        } : {
+            * items = list{};
+            items.append(existing);
+            items.append(content);
+            result[name] = items;
+        };
+    };
+};
+
+*** _attach_attributes = [*content, *attributes] => {
+    * count = attributes.size;
+    * output = content;
+    count > 0 ? {
+        * merged = dictionary{};
+        * is_dictionary = _is_dictionary(content);
+        is_dictionary ? {
+            * entries = content.entries();
+            * copied = 0;
+            { return copied < entries.size; } $$ {
+                * pair = entries[copied];
+                merged[pair[0]] = pair[1];
+                copied = copied + 1;
+            };
+        } : {
+            * text = _value_text(content);
+            text.data.size > 0 ? { merged["#text"] = text; } : {};
+        };
+        * applied = 0;
+        { return applied < count; } $$ {
+            * pair = attributes[applied];
+            merged[pair[0]] = pair[1];
+            applied = applied + 1;
+        };
+        output = merged;
+    } : {};
+    return output;
+};
+
+*** _parse_content = [*text, *name] => {
+    * result = dictionary{};
+    * seen = dictionary{};
+    * text_codes = list{};
+    * has_child = false;
+    * go = true;
+    { return go; } $$ {
+        * code = _peek(text);
+        code == -1 ? { go = false; } : {
+            * is_tag = code == 60;
+            is_tag ? {
+                * closing = _peek_at(text, 1) == 47;
+                closing ? {
+                    go = false;
+                    _cursor[0] = _cursor[0] + 2;
+                    * close_name = _read_name(text);
+                    _skip_space(text);
+                    _expect(text, 62, "\">\"");
+                    * same = _text_equals(close_name, name);
+                    same ? {} : {
+                        <- error{"xml parse: 结束标签与开始标签不匹配"};
+                    };
+                } : {
+                    * child = _parse_element(text);
+                    _merge_child(result, seen, child[0], child[1]);
+                    has_child = true;
+                };
+            } : {
+                text_codes.append(code);
+                _cursor[0] = _cursor[0] + 1;
+            };
+        };
+    };
+    * plain = _unescape(_from_codes(text_codes));
+    * blank = true;
+    * index = 0;
+    { return index < plain.data.size; } $$ {
+        _is_blank_code(plain.data[index]) ? {} : { blank = false; };
+        index = index + 1;
+    };
+    blank ? { plain = ""; } : {};
+    * output = none;
+    has_child ? {
+        plain.data.size > 0 ? { result["#text"] = plain; } : {};
+        output = result;
+    } : {
+        plain.data.size > 0 ? { output = plain; } : {};
+    };
+    return output;
+};
+
+*** _parse_element = [*text] => {
+    _expect(text, 60, "\"<\"");
+    * name = _read_name(text);
+    * named = name.data.size > 0;
+    named ? {} : { <- error{"xml parse: 元素名不合法"}; };
+    * attributes = _parse_attributes(text);
+    * content = none;
+    * self_closing = _peek(text) == 47;
+    self_closing ? {
+        _next(text);
+        _expect(text, 62, "\"/>\"" );
+    } : {
+        _expect(text, 62, "\">\"");
+        content = _parse_content(text, name);
+    };
+    * result = list{};
+    result.append(name);
+    result.append(_attach_attributes(content, attributes));
+    return result;
+};
+
+@ parse # 解析 XML 文本，返回根元素字典 #;
+*** parse = [*text] => {
+    _cursor[0] = 0;
+    _skip_misc(text);
+    * empty = _cursor[0] >= text.data.size;
+    empty ? { <- error{"xml parse: 内容为空"}; } : {};
+    * root = _parse_element(text);
+    _skip_misc(text);
+    * consumed = _cursor[0] >= text.data.size;
+    consumed ? {} : { <- error{"xml parse: 根元素之后还有多余内容"}; };
+    * result = dictionary{};
+    result[root[0]] = root[1];
+    return result;
+};
+
+@ parse_element # 解析单个元素的文本，返回「标签名 -> 内容」的单键字典 #;
+*** parse_element = [*text] => {
+    _cursor[0] = 0;
+    _skip_misc(text);
+    * entry = _parse_element(text);
+    * result = dictionary{};
+    result[entry[0]] = entry[1];
+    return result;
+};
+
+*** public = [
+    "stringify",
+    "to_text",
+    "parse",
+    "parse_element"
+];

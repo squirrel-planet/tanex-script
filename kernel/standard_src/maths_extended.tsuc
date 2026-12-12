@@ -1,0 +1,64 @@
+# maths_extended：超越函数、取整与常量（Python 数学后端，精度按 number 规则） #;
+@#maths_extended 扩展数学模块#;
+
+@ unary # 调用单参数数学函数，name 为 sqrt/sin/cos/tan/asin/acos/atan/log/log2/log10/exp/floor/ceil/trunc/fabs/degrees/radians #;
+*** unary = [*name, *value] => {
+    return _system_call("maths_extended", "unary", [name, value]);
+};
+
+@ square_root # 平方根 #;
+*** square_root = [*value] => {
+    return unary("sqrt", value);
+};
+
+@ sine # 正弦 #;
+*** sine = [*value] => {
+    return unary("sin", value);
+};
+
+@ cosine # 余弦 #;
+*** cosine = [*value] => {
+    return unary("cos", value);
+};
+
+@ tangent # 正切 #;
+*** tangent = [*value] => {
+    return unary("tan", value);
+};
+
+@ logarithm # 自然对数 #;
+*** logarithm = [*value] => {
+    return unary("log", value);
+};
+
+@ exponential # 自然指数 #;
+*** exponential = [*value] => {
+    return unary("exp", value);
+};
+
+@ floor # 向下取整 #;
+*** floor = [*value] => {
+    return unary("floor", value);
+};
+
+@ ceil # 向上取整 #;
+*** ceil = [*value] => {
+    return unary("ceil", value);
+};
+
+@ round_number # 四舍五入到指定小数位 #;
+*** round_number = [*value, [*digits, integer, 0]] => {
+    return _system_call("maths_extended", "round", [value, digits]);
+};
+
+@ hypotenuse # 直角三角形的斜边 #;
+*** hypotenuse = [*first, *second] => {
+    return _system_call("maths_extended", "hypot", [first, second]);
+};
+
+@ constant # 返回 pi/e/tau/inf/nan 常量 #;
+*** maths_constant = [*name] => {
+    return _system_call("maths_extended", "constant", [name]);
+};
+
+*** public = ["unary", "square_root", "sine", "cosine", "tangent", "logarithm", "exponential", "floor", "ceil", "round_number", "hypotenuse", "maths_constant"];

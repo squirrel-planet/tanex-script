@@ -1,0 +1,24 @@
+# concurrency：并发信息、睡眠与并行映射 #;
+@#concurrency 并发模块#;
+
+@ cpu_count # 返回 CPU 核心数 #;
+*** cpu_count = [] => {
+    return _system_call("concurrency", "cpu_count", []);
+};
+
+@ thread_id # 返回当前线程标识 #;
+*** thread_id = [] => {
+    return _system_call("concurrency", "thread_id", []);
+};
+
+@ active_count # 返回当前活跃线程数 #;
+*** active_count = [] => {
+    return _system_call("concurrency", "active_count", []);
+};
+
+@ parallel_map # 用线程池对每个元素调用函数，返回结果列表 #;
+*** parallel_map = [*function, *source, [*workers, integer, 0]] => {
+    return _system_call("concurrency", "parallel_map", [function, source, workers]);
+};
+
+*** public = ["cpu_count", "thread_id", "active_count", "parallel_map"];

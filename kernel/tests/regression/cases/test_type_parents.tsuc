@@ -1,0 +1,53 @@
+# 类型继承表 parents、多继承成员优先级与类型匹配回归 #;
+
+import "standard";
+
+*** type_parents_base = type_type{};
+*** type_parents_base.shared = "base";
+
+*** type_parents_left = type_type{type_parents_base};
+*** type_parents_left.only_left = "left";
+*** type_parents_left.conflict = "left";
+
+*** type_parents_right = type_type{type_parents_base};
+*** type_parents_right.only_right = "right";
+*** type_parents_right.conflict = "right";
+
+*** type_parents_child = type_type{type_parents_left, type_parents_right};
+
+standard.output(type_parents_child.parents.size == 2 ? "PARENTS_SIZE_OK|" : "PARENTS_SIZE_FAIL|");
+standard.output(/type_parents_child.parents[0] == type_parents_left ? "PARENTS_ORDER_OK|" : "PARENTS_ORDER_FAIL|");
+standard.output(/type_parents_child.parents[1] == type_parents_right ? "PARENTS_ORDER_RIGHT_OK|" : "PARENTS_ORDER_RIGHT_FAIL|");
+standard.output(type_parents_child.inherit == type_parents_left ? "INHERIT_FIRST_OK|" : "INHERIT_FIRST_FAIL|");
+
+standard.output(type_parents_child.conflict == "left" ? "CONFLICT_FIRST_OK|" : "CONFLICT_FIRST_FAIL|");
+standard.output(type_parents_child.only_left == "left" ? "MEMBER_LEFT_OK|" : "MEMBER_LEFT_FAIL|");
+standard.output(type_parents_child.only_right == "right" ? "MEMBER_RIGHT_OK|" : "MEMBER_RIGHT_FAIL|");
+standard.output(type_parents_child.shared == "base" ? "MEMBER_ANCESTOR_OK|" : "MEMBER_ANCESTOR_FAIL|");
+
+standard.output(type_of(type_parents_child{}) == type_parents_left ? "MATCH_LEFT_OK|" : "MATCH_LEFT_FAIL|");
+standard.output(type_of(type_parents_child{}) == type_parents_right ? "MATCH_RIGHT_OK|" : "MATCH_RIGHT_FAIL|");
+standard.output(type_of(type_parents_child{}) == type_parents_base ? "MATCH_BASE_OK|" : "MATCH_BASE_FAIL|");
+standard.output(type_of(type_parents_left{}) == type_parents_right ? "MATCH_WRONG_FAIL|" : "MATCH_WRONG_OK|");
+standard.output(type_parents_base == type_parents_child ? "REVERSE_MATCH_FAIL|" : "REVERSE_MATCH_OK|");
+
+*** type_parents_plain = type_type{};
+standard.output(type_parents_plain.parents.size == 0 ? "PLAIN_PARENTS_OK|" : "PLAIN_PARENTS_FAIL|");
+
+standard.output(type_of(type_error{"x"}) == error ? "ERROR_CHAIN_OK|" : "ERROR_CHAIN_FAIL|");
+standard.output(type_of(type_error{"x"}) == projectile ? "ERROR_DEEP_OK|" : "ERROR_DEEP_FAIL|");
+
+*** type_parents_take = [*target] => { return type_of(type_parents_child{}) == target; };
+standard.output(type_parents_take(type_parents_base) ? "ARG_MATCH_OK|" : "ARG_MATCH_FAIL|");
+
+{ type_parents_child.parents = list{}; } | *e : { standard.output("PARENTS_CONST_OK|"); } : { standard.output("PARENTS_CONST_FAIL|"); };
+
+*** type_parents_old_parent = type_type{};
+*** type_parents_old_child = type_type{};
+*** type_parents_old_child.inherit = type_parents_old_parent;
+
+standard.output(type_parents_old_child.parents.size == 1 ? "OLD_INHERIT_SIZE_OK|" : "OLD_INHERIT_SIZE_FAIL|");
+standard.output(type_parents_old_child == type_parents_old_parent ? "OLD_INHERIT_MATCH_OK|" : "OLD_INHERIT_MATCH_FAIL|");
+
+*** type_parents_old_grand = type_type{type_parents_old_child};
+standard.output(type_parents_old_grand == type_parents_old_parent ? "OLD_INHERIT_DEEP_OK|" : "OLD_INHERIT_DEEP_FAIL|");

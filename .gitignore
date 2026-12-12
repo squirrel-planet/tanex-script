@@ -1,0 +1,41 @@
+# Python 缓存与虚拟环境
+__pycache__/
+.pytest_cache/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# 本地代理规范（不提交）
+AGENTS.md
+
+# 本地工作数据
+.workbuddy/
+
+# 暂不提交的本地子项目
+registry/
+tane/
+
+# 大体积安装包
+安装包/
+
+# 打包器构建产物
+打包器/build/
+打包器/dist/
+打包器/release/
+打包器/tools/_pyc_backup/
+
+# 备份与一次性文件
+*.bak
+*_fixed.py
+kernel/_pytest_tmp/
+kernel/1.tscc
+kernel/1.tsuc
+kernel/runtime/repl_plain_backup.py
+
+# 文档规划草稿（不提交）
+文档/文档_*.md
+文档/文档大纲*.md
+
+.forge-permissions.json

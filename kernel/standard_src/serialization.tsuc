@@ -1,0 +1,123 @@
+# serialization：CSV 与 URL 序列化 #;
+@#serialization 序列化模块#;
+
+*** _from_codes = [*codes] => {
+    * result = string{};
+    result.data = codes;
+    return result;
+};
+
+*** _needs_quote = [*field] => {
+    * result = false;
+    * index = 0;
+    { return index < field.data.size; } $$ {
+        * code = field.data[index];
+        * needs_quotes = code == 44 || code == 34 || code == 10 || code == 13;
+        needs_quotes ? { result = true; } : {};
+        index += 1;
+    };
+    return result;
+};
+
+*** _append_field = [**codes, *field] => {
+    _needs_quote(field) ? {
+        codes.append(34);
+        * index = 0;
+        { return index < field.data.size; } $$ {
+            field.data[index] == 34 ? { codes.append(34); } : {};
+            codes.append(field.data[index]);
+            index += 1;
+        };
+        codes.append(34);
+    } : {
+        * index = 0;
+        { return index < field.data.size; } $$ {
+            codes.append(field.data[index]);
+            index += 1;
+        };
+    };
+};
+
+@ csv_encode # 把二维列表编码为 CSV 文本 #;
+*** csv_encode = [*rows] => {
+    * codes = list{};
+    * row_index = 0;
+    { return row_index < rows.size; } $$ {
+        * row = rows[row_index];
+        * column_index = 0;
+        { return column_index < row.size; } $$ {
+            column_index > 0 ? { codes.append(44); } : {};
+            _append_field(codes, _convert_to_string(row[column_index]));
+            column_index += 1;
+        };
+        codes.append(10);
+        row_index += 1;
+    };
+    return _from_codes(codes);
+};
+
+@ csv_decode # 把 CSV 文本解码为二维字符串列表 #;
+*** csv_decode = [*text] => {
+    * rows = list{};
+    * row = list{};
+    * field_codes = list{};
+    * quoted = false;
+    * index = 0;
+    { return index < text.data.size; } $$ {
+        * code = text.data[index];
+        quoted ? {
+            code == 34 ? {
+                index + 1 < text.data.size && text.data[index + 1] == 34 ? {
+                    field_codes.append(34);
+                    index += 1;
+                } : {
+                    quoted = false;
+                };
+            } : {
+                field_codes.append(code);
+            };
+        } : {
+            code == 34 ? {
+                quoted = true;
+            } : {
+                code == 44 ? {
+                    row.append(_from_codes(field_codes));
+                    field_codes = list{};
+                } : {
+                    code == 10 ? {
+                        row.append(_from_codes(field_codes));
+                        field_codes = list{};
+                        rows.append(row);
+                        row = list{};
+                    } : {
+                        code == 13 ? {} : { field_codes.append(code); };
+                    };
+                };
+            };
+        };
+        index += 1;
+    };
+    * has_tail = field_codes.size > 0 || row.size > 0;
+    has_tail ? {
+        row.append(_from_codes(field_codes));
+        rows.append(row);
+    } : {};
+    return rows;
+};
+
+@ url_encode # URL 百分号编码 #;
+*** url_encode = [*text] => {
+    return _system_call("network", "url_encode", [text]);
+};
+
+@ url_decode # URL 百分号解码 #;
+*** url_decode = [*text] => {
+    return _system_call("network", "url_decode", [text]);
+};
+
+@ query_encode # 字典编码为查询串 #;
+*** query_encode = [*parameters] => {
+    return _system_call("network", "query_encode", [parameters]);
+};
+
+*** public = ["csv_encode", "csv_decode", "url_encode", "url_decode", "query_encode"];

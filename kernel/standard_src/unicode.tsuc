@@ -1,0 +1,59 @@
+# i18n：Unicode 与 UTF-8 文本处理 #;
+@#unicode 国际化模块#;
+
+@ utf_encode # 字符串按 UTF-8 编码为字节列表 #;
+*** utf_encode = [*text] => {
+    return _system_call("unicode", "utf_encode", [text]);
+};
+
+@ utf_decode # 字节列表按 UTF-8 解码为字符串 #;
+*** utf_decode = [*data] => {
+    return _system_call("unicode", "utf_decode", [data]);
+};
+
+@ upper # Unicode 大写转换 #;
+*** upper = [*text] => {
+    return _system_call("unicode", "upper", [text]);
+};
+
+@ lower # Unicode 小写转换 #;
+*** lower = [*text] => {
+    return _system_call("unicode", "lower", [text]);
+};
+
+@ title # Unicode 标题式转换 #;
+*** title = [*text] => {
+    return _system_call("unicode", "title", [text]);
+};
+
+@ is_alpha # 判断字符串是否全为字母 #;
+*** is_alpha = [*text] => {
+    return _system_call("unicode", "is_alpha", [text]);
+};
+
+@ is_digit # 判断字符串是否全为数字 #;
+*** is_digit = [*text] => {
+    return _system_call("unicode", "is_digit", [text]);
+};
+
+@ is_space # 判断字符串是否全为空白 #;
+*** is_space = [*text] => {
+    return _system_call("unicode", "is_space", [text]);
+};
+
+@ character # 码点转单字符字符串 #;
+*** character = [*code_point] => {
+    return _system_call("unicode", "character", [code_point]);
+};
+
+@ code_point # 字符串首字符的码点 #;
+*** code_point = [*text] => {
+    return _system_call("unicode", "code_point", [text]);
+};
+
+@ normalize # Unicode 规范化，form 为 NFC / NFD / NFKC / NFKD #;
+*** normalize = [*text, [*form, string, "NFC"]] => {
+    return _system_call("unicode", "normalize", [text, form]);
+};
+
+*** public = ["utf_encode", "utf_decode", "upper", "lower", "title", "is_alpha", "is_digit", "is_space", "character", "code_point", "normalize"];

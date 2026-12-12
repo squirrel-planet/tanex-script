@@ -1,0 +1,32 @@
+# standard/debug 回归用例 #;
+# 覆盖开关静默、开启后的输出形态与断言辅助；耗时数值不稳定，只断言其可用性 #;
+
+import "standard";
+import "standard/debug" = *dbg;
+
+dbg.log("关闭时不输出");
+dbg.is_enabled() ? { standard.output("OFF_FAIL|"); } : { standard.output("OFF_OK|"); };
+
+dbg.enable();
+dbg.is_enabled() ? { standard.output("ON_OK|"); } : { standard.output("ON_FAIL|"); };
+dbg.log("开启后输出");
+dbg.log_value("answer", 42);
+dbg.todo("补测试");
+dbg.checkpoint("阶段一");
+
+dbg.disable();
+dbg.log("关闭后不输出");
+dbg.is_enabled() ? { standard.output("BACK_FAIL|"); } : { standard.output("BACK_OK|"); };
+
+* cost = dbg.time_test("静默计时", [] => { * i = 0; { return i < 10; } $$ { i = i + 1; }; });
+cost >= 0 ? { standard.output("TIME_OK|"); } : { standard.output("TIME_FAIL|"); };
+
+dbg.assert_equal(1, 1);
+dbg.assert_not_equal(1, 2);
+dbg.assert_true(true);
+dbg.assert_false(false);
+standard.output("ASSERT_OK|");
+
+* report = dbg.assert_raises([] => { <- error{"boom"}; });
+standard.output(report);
+standard.output("|");

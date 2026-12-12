@@ -1,0 +1,198 @@
+# debug：调试与测试辅助模块 #;
+# 开关有两层，任一为真即处于调试模式：#;
+#   硬开关 debug：import "standard"; standard.debug.debug = true; #;
+#   软开关 enable()：import "standard/debug" = *debug; debug.enable(); #;
+# 子模块薄入口下 debug 是被白名单过滤掉的副本，改它不生效，所以那份场景用 enable() #;
+# 开关关闭时所有带调试语义的函数都静默，返回值照常可用 #;
+
+@#debug 调试模块#;
+
+* debug = false;
+
+# 软开关：函数内不能改写模块级可变量，故用单元素列表承载并按地址共享 #;
+* _forced = [false];
+
+*** _is_on = [] => {
+    * result = debug;
+    _forced[0] ? { result = true; } : {};
+    return result;
+};
+
+@ is_enabled # 返回当前是否处于调试模式 #;
+*** is_enabled = [] => {
+    return _is_on();
+};
+
+@ enable # 打开软开关（子模块路径下使用） #;
+*** enable = [] => {
+    _forced[0] = true;
+};
+
+@ disable # 关闭软开关 #;
+*** disable = [] => {
+    _forced[0] = false;
+};
+
+@ set_enabled # 按传入值设置软开关，返回设置后的调试状态 #;
+*** set_enabled = [*value] => {
+    * target = false;
+    value ? { target = true; } : {};
+    _forced[0] = target;
+    return _is_on();
+};
+
+*** _write_line = [*text] => {
+    standard_output << text;
+    standard_output << "\n";
+};
+
+*** _millis = [] => {
+    return _system_call("time", "millis", []);
+};
+
+*** _seconds = [*millis] => {
+    return millis / 1000;
+};
+
+@ log # 调试模式下输出一行文本 #;
+*** log = [*text] => {
+    _is_on() ? { _write_line(_convert_to_string(text)); } : {};
+};
+
+@ log_value # 调试模式下输出「标签=值」 #;
+*** log_value = [*label, *value] => {
+    _is_on() ? {
+        * name = _convert_to_string(label);
+        * text = _convert_to_string(value);
+        _write_line(name + "=" + text);
+    } : {};
+};
+
+@ dump # 调试模式下按值的字符串形式输出 #;
+*** dump = [*value] => {
+    _is_on() ? { _write_line(_convert_to_string(value)); } : {};
+};
+
+@ checkpoint # 调试模式下输出进度标记 #;
+*** checkpoint = [*label] => {
+    _is_on() ? { _write_line("·· " + _convert_to_string(label)); } : {};
+};
+
+@ todo # 调试模式下输出待办提示 #;
+*** todo = [*message] => {
+    _is_on() ? { _write_line("TODO: " + _convert_to_string(message)); } : {};
+};
+
+@ time_test # 执行代码块，返回耗时毫秒；调试模式下打印标签与耗时 #;
+*** time_test = [*label, *block] => {
+    * start = _millis();
+    block();
+    * cost = _millis() - start;
+    _is_on() ? {
+        * name = _convert_to_string(label);
+        * text = _convert_to_string(cost);
+        _write_line(name + " 用时 " + text + " ms");
+    } : {};
+    return cost;
+};
+
+@ time_test_seconds # 与 time_test 相同，返回秒数（number） #;
+*** time_test_seconds = [*label, *block] => {
+    * start = _millis();
+    block();
+    * cost = _millis() - start;
+    _is_on() ? {
+        * name = _convert_to_string(label);
+        * text = _convert_to_string(cost);
+        _write_line(name + " 用时 " + text + " ms");
+    } : {};
+    return _seconds(cost);
+};
+
+@ bench # 重复执行代码块 repeat 次，返回总耗时毫秒；调试模式下打印平均耗时 #;
+*** bench = [*label, *repeat, *block] => {
+    * start = _millis();
+    * index = 0;
+    { return index < repeat; } $$ {
+        block();
+        index = index + 1;
+    };
+    * cost = _millis() - start;
+    _is_on() ? {
+        * average = repeat > 0 ? cost \ repeat : cost;
+        * name = _convert_to_string(label);
+        * total = _convert_to_string(cost);
+        * mean = _convert_to_string(average);
+        _write_line(name + " 共 " + total + " ms，平均 " + mean + " ms");
+    } : {};
+    return cost;
+};
+
+@ assert_true # 断言条件为真，失败时抛出给定的错误信息 #;
+*** assert_true = [*condition, [*message, string, "assert_true 失败"]] => {
+    * passed = false;
+    condition ? { passed = true; } : {};
+    passed ? {} : { <- error{message}; };
+};
+
+@ assert_false # 断言条件为假 #;
+*** assert_false = [*condition, [*message, string, "assert_false 失败"]] => {
+    * passed = false;
+    condition ? {} : { passed = true; };
+    passed ? {} : { <- error{message}; };
+};
+
+@ assert_equal # 断言两个值相等 #;
+*** assert_equal = [*actual, *expected, [*message, string, "assert_equal 失败"]] => {
+    * same = _system_call("test", "equal", [actual, expected]);
+    same ? {} : { <- error{message}; };
+};
+
+@ assert_not_equal # 断言两个值不相等 #;
+*** assert_not_equal = [*actual, *expected, [*message, string, "assert_not_equal 失败"]] => {
+    * same = _system_call("test", "equal", [actual, expected]);
+    same ? { <- error{message}; } : {};
+};
+
+@ assert_raises # 断言代码块会抛出错误，返回捕获到的错误信息 #;
+*** assert_raises = [*block, [*message, string, "assert_raises 失败"]] => {
+    * raised = false;
+    * report = "";
+    block() | caught : {
+        raised = true;
+        report = _convert_to_string(caught.what);
+    } : {};
+    raised ? {} : { <- error{message}; };
+    return report;
+};
+
+@ mark # 调试模式下打印带时间戳的标记行 #;
+*** mark = [*label] => {
+    _is_on() ? {
+        * name = _convert_to_string(label);
+        * stamp = _system_call("time", "format", [_system_call("time", "now", []), "%H:%M:%S"]);
+        _write_line("[" + _convert_to_string(stamp) + "] " + name);
+    } : {};
+};
+
+*** public = [
+    "debug",
+    "is_enabled",
+    "enable",
+    "disable",
+    "set_enabled",
+    "log",
+    "log_value",
+    "dump",
+    "checkpoint",
+    "todo",
+    "time_test",
+    "time_test_seconds",
+    "bench",
+    "assert_true",
+    "assert_false",
+    "assert_equal",
+    "assert_not_equal",
+    "assert_raises",
+    "mark"
+];

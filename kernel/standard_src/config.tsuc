@@ -1,0 +1,32 @@
+# standard 库级配置：library_* 为库级设置，public = [] 表示配置文件自身不对外公开 #;
+# 库对外公开的文件路径清单；未列入的文件为库内依赖，只供库内引用 #;
+# maths_extended 是 maths 引入的 py-api 内部依赖，不对外公开 #;
+@#standard 库配置文件#;
+
+*** library_public = [
+    "main",
+    "bit",
+    "cli",
+    "concurrency",
+    "container",
+    "debug",
+    "encoding/ascii",
+    "encoding/base_sixty_four",
+    "file_system",
+    "json",
+    "maths",
+    "network",
+    "numeral_system",
+    "random",
+    "regular_expression",
+    "security",
+    "serialization",
+    "test",
+    "text",
+    "time",
+    "unicode",
+    "xml"
+];
+
+# 配置文件自身内部标识符不公开 #;
+*** public = [];

@@ -1,0 +1,19 @@
+# 1.6.0 可投出值类型层级回归：projectile / error / warning / exit #;
+# 本用例不触发进程退出，退出行为由 test_exit_signal 与 pytest 覆盖 #;
+
+import "standard";
+
+standard.output(error.inherit == projectile ? "INHERIT_ERROR_OK|" : "INHERIT_ERROR_FAIL|");
+standard.output(warning.inherit == projectile ? "INHERIT_WARNING_OK|" : "INHERIT_WARNING_FAIL|");
+standard.output(exit.inherit == projectile ? "INHERIT_EXIT_OK|" : "INHERIT_EXIT_FAIL|");
+
+standard.output(exit{5}.exit_code == 5 ? "EXIT_CODE_OK|" : "EXIT_CODE_FAIL|");
+standard.output(exit{}.exit_code == 0 ? "EXIT_CODE_DEFAULT_OK|" : "EXIT_CODE_DEFAULT_FAIL|");
+
+{ error{"err"}.throw(); } | *e : { standard.output("ERROR_THROW_OK|"); } : { standard.output("ERROR_THROW_FAIL|"); };
+{ warning{"warn"}.throw(); } | *e : { standard.output("WARNING_THROW_OK|"); } : { standard.output("WARNING_THROW_FAIL|"); };
+{ projectile{}.throw(); } | *e : { standard.output("PROJECTILE_THROW_OK|"); } : { standard.output("PROJECTILE_THROW_FAIL|"); };
+
+{ <- "raw"; } | *e : { standard.output(e == "raw" ? "RAW_THROW_OK|" : "RAW_THROW_FAIL|"); } : { standard.output("RAW_THROW_FAIL|"); };
+{ <- error{"caught"}; } | *e : { standard.output(e.what == "caught" ? "ERROR_WHAT_OK|" : "ERROR_WHAT_FAIL|"); } : { standard.output("ERROR_WHAT_FAIL|"); };
+{ <- warning{"caught"}; } | *e : { standard.output(e.what == "caught" ? "WARNING_WHAT_OK|" : "WARNING_WHAT_FAIL|"); } : { standard.output("WARNING_WHAT_FAIL|"); };

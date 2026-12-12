@@ -1,0 +1,246 @@
+# text：纯 Tanex Script 实现的文本工具 #;
+@#text 文本模块#;
+
+*** _is_blank = [*code] => {
+    return code == 32 || code == 9 || code == 10 || code == 11 || code == 12 || code == 13;
+};
+
+*** _from_codes = [*codes] => {
+    * result = string{};
+    result.data = codes;
+    return result;
+};
+
+*** _starts_at = [*text, *needle, *offset] => {
+    * index = 0;
+    { return index < needle.data.size && text.data[offset + index] == needle.data[index]; } $$ {
+        index += 1;
+    };
+    return index == needle.data.size;
+};
+
+@ trim # 去掉首尾空白字符 #;
+*** trim = [*text] => {
+    * start_index = 0;
+    { return start_index < text.data.size && _is_blank(text.data[start_index]); } $$ {
+        start_index += 1;
+    };
+    * end_index = text.data.size - 1;
+    { return end_index >= start_index && _is_blank(text.data[end_index]); } $$ {
+        end_index -= 1;
+    };
+    * codes = list{};
+    * index = start_index;
+    { return index <= end_index; } $$ {
+        codes.append(text.data[index]);
+        index += 1;
+    };
+    return _from_codes(codes);
+};
+
+@ starts_with # 判断字符串是否以指定前缀开头 #;
+*** starts_with = [*text, *prefix] => {
+    prefix.data.size > text.data.size ? { return false; } : {};
+    * index = 0;
+    { return index < prefix.data.size && text.data[index] == prefix.data[index]; } $$ {
+        index += 1;
+    };
+    return index == prefix.data.size;
+};
+
+@ ends_with # 判断字符串是否以指定后缀结尾 #;
+*** ends_with = [*text, *suffix] => {
+    suffix.data.size > text.data.size ? { return false; } : {};
+    * offset = text.data.size - suffix.data.size;
+    * index = 0;
+    { return index < suffix.data.size && text.data[offset + index] == suffix.data[index]; } $$ {
+        index += 1;
+    };
+    return index == suffix.data.size;
+};
+
+@ index_of # 返回子串首次出现位置，未找到返回 -1 #;
+*** index_of = [*text, *needle] => {
+    * result = -1;
+    needle.data.size > text.data.size ? {
+        return result;
+    } : {};
+    * index = 0;
+    { return index <= text.data.size - needle.data.size && result == -1; } $$ {
+        _starts_at(text, needle, index) ? { result = index; } : {};
+        index += 1;
+    };
+    return result;
+};
+
+@ replace # 把字符串中所有 old 替换为 new #;
+*** replace = [*text, *old, *new] => {
+    old.data.size == 0 ? { return text; } : {};
+    * codes = list{};
+    * index = 0;
+    { return index < text.data.size; } $$ {
+        * matched = index + old.data.size <= text.data.size;
+        matched ? {
+            * inner = 0;
+            { return inner < old.data.size && text.data[index + inner] == old.data[inner]; } $$ {
+                inner += 1;
+            };
+            matched = inner == old.data.size;
+        } : {};
+        matched ? {
+            * replace_index = 0;
+            { return replace_index < new.data.size; } $$ {
+                codes.append(new.data[replace_index]);
+                replace_index += 1;
+            };
+            index += old.data.size;
+        } : {
+            codes.append(text.data[index]);
+            index += 1;
+        };
+    };
+    return _from_codes(codes);
+};
+
+@ repeat # 把字符串重复指定次数 #;
+*** repeat = [*text, *count] => {
+    * codes = list{};
+    * round_index = 0;
+    { return round_index < count; } $$ {
+        * index = 0;
+        { return index < text.data.size; } $$ {
+            codes.append(text.data[index]);
+            index += 1;
+        };
+        round_index += 1;
+    };
+    return _from_codes(codes);
+};
+
+@ pad_left # 在左侧填充字符直到指定长度 #;
+*** pad_left = [*text, *width, [*padding, string, " "]] => {
+    text.data.size >= width ? { return text; } : {};
+    * codes = list{};
+    * count = width - text.data.size;
+    * index = 0;
+    { return index < count; } $$ {
+        codes.append(padding.data[index % padding.data.size]);
+        index += 1;
+    };
+    index = 0;
+    { return index < text.data.size; } $$ {
+        codes.append(text.data[index]);
+        index += 1;
+    };
+    return _from_codes(codes);
+};
+
+@ pad_right # 在右侧填充字符直到指定长度 #;
+*** pad_right = [*text, *width, [*padding, string, " "]] => {
+    text.data.size >= width ? { return text; } : {};
+    * codes = list{};
+    * index = 0;
+    { return index < text.data.size; } $$ {
+        codes.append(text.data[index]);
+        index += 1;
+    };
+    * count = width - text.data.size;
+    index = 0;
+    { return index < count; } $$ {
+        codes.append(padding.data[index % padding.data.size]);
+        index += 1;
+    };
+    return _from_codes(codes);
+};
+
+@ count_of # 统计子串出现次数（不重叠） #;
+*** count_of = [*text, *needle] => {
+    needle.data.size == 0 ? { return 0; } : {};
+    * result = 0;
+    * index = 0;
+    { return index <= text.data.size - needle.data.size; } $$ {
+        * inner = 0;
+        { return inner < needle.data.size && text.data[index + inner] == needle.data[inner]; } $$ {
+            inner += 1;
+        };
+        inner == needle.data.size ? {
+            result += 1;
+            index += needle.data.size;
+        } : {
+            index += 1;
+        };
+    };
+    return result;
+};
+
+@ split_lines # 按换行符切分为字符串列表，保留空行 #;
+*** split_lines = [*text] => {
+    * result = list{};
+    * codes = list{};
+    * index = 0;
+    { return index < text.data.size; } $$ {
+        text.data[index] == 10 ? {
+            result.append(_from_codes(codes));
+            codes = list{};
+        } : {
+            text.data[index] == 13 ? {} : { codes.append(text.data[index]); };
+        };
+        index += 1;
+    };
+    result.append(_from_codes(codes));
+    return result;
+};
+
+@ to_integer # 字符串转整数，支持可选负号 #;
+*** to_integer = [*text] => {
+    * stripped = trim(text);
+    stripped.data.size == 0 ? { <- error{"to_integer: 空字符串"}; } : {};
+    * index = 0;
+    * negative = false;
+    stripped.data[0] == 45 ? {
+        negative = true;
+        index = 1;
+    } : {};
+    index >= stripped.data.size ? { <- error{"to_integer: 只有符号位"}; } : {};
+    * result = 0;
+    { return index < stripped.data.size; } $$ {
+        * code = stripped.data[index];
+        * invalid = code < 48 || code > 57;
+        invalid ? { <- error{"to_integer: 非法数字字符"}; } : {};
+        result = result * 10 + code - 48;
+        index += 1;
+    };
+    return negative ? 0 - result : result;
+};
+
+@ to_number # 字符串转定点小数 #;
+*** to_number = [*text] => {
+    * stripped = trim(text);
+    * dot_index = -1;
+    * index = 0;
+    { return index < stripped.data.size; } $$ {
+        stripped.data[index] == 46 ? { dot_index = index; } : {};
+        index += 1;
+    };
+    dot_index == -1 ? { return number{to_integer(stripped), 0}; } : {};
+    * bad_dot = dot_index == 0 || dot_index == stripped.data.size - 1;
+    bad_dot ? {
+        <- error{"to_number: 小数点位置非法"};
+    } : {};
+    * front_codes = list{};
+    index = 0;
+    { return index < dot_index; } $$ {
+        front_codes.append(stripped.data[index]);
+        index += 1;
+    };
+    * front_text = _from_codes(front_codes);
+    * fraction_codes = list{};
+    index = dot_index + 1;
+    { return index < stripped.data.size; } $$ {
+        fraction_codes.append(stripped.data[index]);
+        index += 1;
+    };
+    return number{to_integer(front_text), to_integer(_from_codes(fraction_codes))};
+};
+
+*** public = ["trim", "starts_with", "ends_with", "index_of", "replace", "repeat", "pad_left", "pad_right", "count_of", "split_lines", "to_integer", "to_number"];

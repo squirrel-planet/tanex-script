@@ -1,0 +1,44 @@
+# time：时间、时钟、格式化与睡眠 #;
+@#time 时间模块#;
+
+@ now # 返回当前 Unix 时间戳（秒，number） #;
+*** now = [] => {
+    return _system_call("time", "now", []);
+};
+
+@ timestamp # 返回当前 Unix 时间戳（秒，integer） #;
+*** timestamp = [] => {
+    return _system_call("time", "timestamp", []);
+};
+
+@ millis # 返回当前 Unix 时间戳（毫秒，integer） #;
+*** millis = [] => {
+    return _system_call("time", "millis", []);
+};
+
+@ clock # 返回单调时钟秒数（number） #;
+*** clock = [] => {
+    return _system_call("time", "clock", []);
+};
+
+@ sleep # 睡眠指定秒数 #;
+*** sleep = [*seconds] => {
+    return _system_call("time", "sleep", [seconds]);
+};
+
+@ format_time # 按格式串把时间戳格式化为字符串 #;
+*** format_time = [*seconds, [*format, string, "%Y-%m-%d %H:%M:%S"]] => {
+    return _system_call("time", "format", [seconds, format]);
+};
+
+@ parse_time # 按格式串把字符串解析为时间戳 #;
+*** parse_time = [*text, [*format, string, "%Y-%m-%d %H:%M:%S"]] => {
+    return _system_call("time", "parse", [text, format]);
+};
+
+@ utc_now # 返回 ISO 格式的 UTC 当前时间 #;
+*** utc_now = [] => {
+    return _system_call("time", "utc_now", []);
+};
+
+*** public = ["now", "timestamp", "millis", "clock", "sleep", "format_time", "parse_time", "utc_now"];
