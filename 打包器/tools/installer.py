@@ -72,7 +72,8 @@ reg_uninstall = 'Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\TanexS
 reg_env = 'SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'
 exe_name = 'TanexScript.exe'
 uninst_name = 'uninstall.exe'
-app_version = '0.19.0'
+# 占位默认值，真正的版本号在 payload_zip_path / read_app_version 定义后覆盖。
+app_version = '0.0.0'
 
 title_font = 'SimHei'
 
@@ -140,6 +141,24 @@ def payload_zip_path():
     if os.path.exists(alt):
         return alt
     return None
+
+# 从 payload 压缩包的 VERSION.txt 读取版本号，读不到时保留默认值。
+def read_app_version():
+    zp = payload_zip_path()
+    if not zp:
+        return None
+    try:
+        with zipfile.ZipFile(zp, 'r') as z:
+            with z.open('VERSION.txt') as f:
+                first = f.readline().decode('utf-8').strip()
+        parts = first.split()
+        if parts and parts[-1][:1].isdigit():
+            return parts[-1]
+    except Exception:
+        return None
+    return None
+
+app_version = read_app_version() or app_version
 
 # 系统操作（均需管理员）
 def add_to_system_path(install_dir):

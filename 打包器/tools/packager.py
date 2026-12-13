@@ -2,7 +2,7 @@
 # Tanex Script 打包器。
 # 流程：
 #   1) PyInstaller --onedir 把 src/payload/tanex_app.py 打成 TanexScript.exe
-#   2) 把 核心/ 下运行时需要的资源按原目录结构复制到 dist/TanexScript/
+#   2) 把 kernel/ 下运行时需要的资源按原目录结构复制到 dist/TanexScript/
 #   3) 压缩成 build/TanexScript.zip
 #   4) PyInstaller --onefile --uac-admin 把 tools/installer.py 连 zip 打成 Setup.exe
 #   5) 输出到 ../安装包/TanexScript_Setup.exe
@@ -24,8 +24,8 @@ import subprocess
 here = os.path.dirname(os.path.abspath(__file__))
 packager_root = os.path.dirname(here)
 project_root = os.path.dirname(packager_root)
-core_root = os.path.join(project_root, '核心')
-docs_root = os.path.join(core_root, 'Tanex Script文档')
+core_root = os.path.join(project_root, 'kernel')
+docs_root = os.path.join(project_root, '文档')
 build_dir = os.path.join(packager_root, 'build')
 dist_dir = os.path.join(packager_root, 'dist')
 archive_dir = os.path.join(build_dir, '_archive')
@@ -36,30 +36,37 @@ installer_entry = os.path.join(here, 'installer.py')
 payload_zip = os.path.join(build_dir, 'TanexScript.zip')
 payload_name = 'TanexScript'
 setup_name = 'TanexScript_Setup'
-version = '0.19.0'
+
+# 版本号唯一来源是 kernel/main.py，此处只读取不复制。
+def read_version(kernel_root):
+    path = os.path.join(kernel_root, 'main.py')
+    with open(path, encoding = 'utf-8') as handle:
+        for line in handle:
+            stripped = line.strip()
+            if stripped.startswith('version ='):
+                return stripped.split('=', 1)[1].strip().strip('\'"')
+    raise RuntimeError('kernel/main.py 中找不到 version 定义')
+
+version = read_version(core_root)
 
 skip_suffixes = ('.pyc', '.bak')
 skip_dirs = ('__pycache__', '.pytest_cache')
 required_payload = (
     'TanexScript.exe',
-    'runtime/bootstrap.tscc',
-    'library/standard.tscl',
     'IDLE/tanex-script.ico',
     'IDLE/logo.png',
     'Tanex Script文档/index.md',
-    'library/python_api/__init__.py',
-    'standard_src/maths.tsuc',
 )
 smoke_cases = (
-    ('版本号', ['-v'], '0.19.0'),
+    ('版本号', ['-v'], version),
     (
         '标准库快速幂',
-        ['-t=import "library/standard"; standard.output(standard.maths.power_integer(2, 10), false);'],
+        ['-t=import "standard"; standard.output(standard.maths.power_integer(2, 10), false);'],
         '1024'
     ),
     (
         '标准库位取反',
-        ['-t=import "library/standard"; standard.output(standard.bit.bit_not(5), false);'],
+        ['-t=import "standard"; standard.output(standard.bit.bit_not(5), false);'],
         '2'
     ),
     (
@@ -123,24 +130,30 @@ def copy_tree(src, dst, suffixes = None):
 def stage_runtime_data(target):
     log('复制运行时资源到 ' + target)
     internal = os.path.join(target, '_internal')
-    roots = [target]
-    # PyInstaller 6 把 sys._MEIPASS 指向 _internal，冻结模块的 __file__
-    # 也基于它，所以解释器要找的资源必须在 _internal 下再放一份。
+    # PyInstaller 6 把 sys._MEIPASS 指向 _internal，冻结模块的 __file__ 也基于它。
+    # 库只能放一份：同一模块同时出现在安装根目录和 _internal 时，
+    # import 会命中两个候选并报“存在多个可引用的内容”。
     if os.path.isdir(internal):
-        roots.append(internal)
-    for base in roots:
-        copy_tree(os.path.join(core_root, 'library'), os.path.join(base, 'library'))
-        copy_tree(
-            os.path.join(core_root, 'runtime'),
-            os.path.join(base, 'runtime'),
-            ('.tscc', '.tsuc')
-        )
-        copy_tree(
-            os.path.join(core_root, 'standard_src'),
-            os.path.join(base, 'standard_src'),
-            ('.tsuc', '.tscc')
-        )
-        # python_api 已并入 library/ 目录，随上面的 library 整树一并复制。
+        resource_root = internal
+    else:
+        resource_root = target
+    copy_tree(os.path.join(core_root, 'library'), os.path.join(resource_root, 'library'))
+    copy_tree(
+        os.path.join(core_root, 'runtime'),
+        os.path.join(resource_root, 'runtime'),
+        ('.tscc', '.tsuc')
+    )
+    copy_tree(
+        os.path.join(core_root, 'standard_src'),
+        os.path.join(resource_root, 'standard_src'),
+        ('.tsuc', '.tscc')
+    )
+    # python_api 已并入 library/ 目录，随上面的 library 整树一并复制。
+    # 文档只给 IDLE 查看、不参与 import，安装根目录与 _internal 各留一份都能被找到。
+    doc_roots = [target]
+    if os.path.isdir(internal):
+        doc_roots.append(internal)
+    for base in doc_roots:
         copy_tree(
             docs_root,
             os.path.join(base, 'Tanex Script文档'),
@@ -166,16 +179,16 @@ def verify_payload(target):
         if not os.path.isfile(path):
             raise RuntimeError('payload 缺少文件: ' + rel)
     internal = os.path.join(target, '_internal')
-    if os.path.isdir(internal):
-        for rel in (
-            'runtime/bootstrap.tscc',
-            'library/standard.tscl',
-            'library/python_api/__init__.py',
-            'standard_src/maths.tsuc',
-        ):
-            path = os.path.join(internal, *rel.split('/'))
-            if not os.path.isfile(path):
-                raise RuntimeError('payload 的 _internal 缺少文件: ' + rel)
+    resource_root = internal if os.path.isdir(internal) else target
+    for rel in (
+        'runtime/bootstrap.tscc',
+        'library/standard.tscl',
+        'library/python_api/__init__.py',
+        'standard_src/maths.tsuc',
+    ):
+        path = os.path.join(resource_root, *rel.split('/'))
+        if not os.path.isfile(path):
+            raise RuntimeError('payload 缺少资源: ' + rel)
     log('payload 关键文件校验通过')
 
 
@@ -190,6 +203,8 @@ def build_payload(stamp):
         '--icon', icon_path,
         '--paths', core_root,
         '--paths', os.path.join(core_root, 'IDLE'),
+        # python_api 在运行时动态 import 解释器模块，PyInstaller 静态分析看不到。
+        '--hidden-import', 'runtime.system_api',
         '--collect-all', 'tkinter',
         '--collect-all', 'prompt_toolkit',
         '--distpath', payload_dist,
@@ -369,7 +384,7 @@ def main():
     if not os.path.isfile(icon_path):
         raise RuntimeError('缺少图标: ' + icon_path)
     if not os.path.isfile(os.path.join(core_root, 'main.py')):
-        raise RuntimeError('缺少核心源码: ' + core_root)
+        raise RuntimeError('缺少内核源码: ' + core_root)
 
     ensure_dir(build_dir)
     ensure_dir(dist_dir)
